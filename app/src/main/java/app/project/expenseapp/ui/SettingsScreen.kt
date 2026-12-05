@@ -1,5 +1,24 @@
+/*
+ * Copyright 2026 Diyan Shah
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package app.project.expenseapp.ui
 
+import app.project.expenseapp.R
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.Info
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -117,6 +136,7 @@ fun SettingsScreen(vm: MainViewModel, onBudgets: () -> Unit, onFamily: () -> Uni
     var lockOn by remember { mutableStateOf(AppLock.isEnabled(context)) }
     var showRestrictedHelp by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
     var confirmRestore by remember { mutableStateOf(false) }
     var confirmDeleteAccount by remember { mutableStateOf(false) }
     val family by vm.family.collectAsStateWithLifecycle()
@@ -222,7 +242,7 @@ fun SettingsScreen(vm: MainViewModel, onBudgets: () -> Unit, onFamily: () -> Uni
         SectionLabel("Notifications & reminders")
         SettingsGroup {
             SettingRow(
-                Icons.Rounded.NotificationsActive, Palette.Amber, "Notifications", "Auto-logged payments, bills and budget alerts",
+                Icons.Rounded.NotificationsActive, Palette.Amber, "Notifications", "Auto-logged payments, reminders and the monthly report",
                 trailing = { StatusPill(hasNotifications) },
                 onClick = { if (!hasNotifications) requestMissing() else context.startActivity(Permissions.appDetailsIntent(context)) },
             )
@@ -355,12 +375,60 @@ fun SettingsScreen(vm: MainViewModel, onBudgets: () -> Unit, onFamily: () -> Uni
             )
         }
 
+        SectionLabel("About")
+        SettingsGroup {
+            SettingRow(
+                Icons.Rounded.Info, Palette.Teal, "About & licences",
+                "Version, Apache License 2.0, open-source libraries",
+                trailing = { Chevron() }, onClick = { showAbout = true },
+            )
+        }
+
         Spacer(Modifier.height(24.dp))
         Text(
-            "Family Expenses · open source",
+            "Family Expenses · open source under the Apache License 2.0",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        )
+    }
+
+    if (showAbout) {
+        val version = remember {
+            runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
+        }
+        val notice = remember {
+            runCatching { context.resources.openRawResource(R.raw.notice).bufferedReader().use { it.readText() } }.getOrDefault("")
+        }
+        AlertDialog(
+            onDismissRequest = { showAbout = false },
+            title = { Text("Family Expenses $version") },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Licensed under the Apache License, Version 2.0. You may not use this app except in compliance " +
+                            "with the License. Unless required by applicable law or agreed to in writing, it is provided " +
+                            "\"AS IS\", WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Full licence: apache.org/licenses/LICENSE-2.0",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable {
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.apache.org/licenses/LICENSE-2.0")),
+                                )
+                            }
+                        },
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(notice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAbout = false }) { Text("Close") } },
         )
     }
 

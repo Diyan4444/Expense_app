@@ -1,0 +1,41 @@
+Family Expenses
+Copyright 2026 Diyan Shah
+
+This product is licensed under the Apache License, Version 2.0 (see the
+LICENSE file or http://www.apache.org/licenses/LICENSE-2.0).
+
+----------------------------------------------------------------------
+Third-party software
+----------------------------------------------------------------------
+
+The Android app (APK) built from this project includes the following
+libraries, which remain the property of their respective authors.
+
+Apache License, Version 2.0:
+  - Android Jetpack / AndroidX libraries (Compose, Room, Lifecycle,
+    Navigation, Biometric, Credentials, Core, Activity, Fragment)
+    Copyright The Android Open Source Project
+  - Material Icons
+    Copyright Google LLC
+  - Kotlin standard library and kotlinx.coroutines
+    Copyright JetBrains s.r.o. and Kotlin Programming Language contributors
+  - Gradle Wrapper (build tool only, not included in the APK)
+    Copyright Gradle Inc.
+
+Google's own terms (see each library's page on maven.google.com and
+https://firebase.google.com/terms):
+  - Firebase Android SDK (Authentication, Cloud Firestore)
+    Copyright Google LLC
+  - Google Identity Services library (googleid)
+    Copyright Google LLC
+
+Test-only libraries (not included in the APK):
+  - JUnit 4 — Eclipse Public License 1.0
+  - JSON-java (org.json) — Public Domain
+  - AndroidX Test / Espresso — Apache License 2.0
+
+Use of Firebase services is also subject to the Firebase and Google
+Cloud terms of service, accepted by whoever creates the Firebase project.
+
+"Android" and "Firebase" are trademarks of Google LLC. This project is
+not affiliated with or endorsed by Google.
