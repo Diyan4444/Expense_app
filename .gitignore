@@ -21,3 +21,9 @@ app/google-services.json
 secrets.properties
 .kotlin/
 _to_delete/
+
+# Android Studio settings: personal to each computer (JDK path, devices, run configs)
+.idea/
+
+# Scratch files, not part of the app
+Claude outputs/
