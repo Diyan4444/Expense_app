@@ -129,6 +129,96 @@ fun EmojiTile(emoji: String, tint: Color, size: Dp = 44.dp, circle: Boolean = fa
     }
 }
 
+/** Vector icon in a tinted rounded square (or circle). The app's one icon style. */
+@Composable
+fun IconTile(icon: ImageVector, tint: Color, size: Dp = 44.dp, circle: Boolean = false) {
+    Box(
+        Modifier
+            .size(size)
+            .clip(if (circle) CircleShape else RoundedCornerShape(size * 0.32f))
+            .background(tint.copy(alpha = if (LocalIsDark.current) 0.18f else 0.20f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.52f))
+    }
+}
+
+/** Rounded progress bar; colour turns amber near the limit and coral over it. */
+@Composable
+fun UsageBar(fraction: Float, color: Color, modifier: Modifier = Modifier, height: Dp = 8.dp) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+    ) {
+        if (fraction > 0f) {
+            Box(
+                Modifier
+                    .fillMaxWidth(fraction.coerceIn(0.03f, 1f))
+                    .height(height)
+                    .clip(CircleShape)
+                    .background(color),
+            )
+        }
+    }
+}
+
+fun usageColor(fraction: Float): Color = when {
+    fraction >= 1f -> Palette.Coral
+    fraction >= 0.8f -> Palette.Amber
+    else -> Palette.Mint
+}
+
+/** "Mine | Family" switch, shown only when the user is in a family. */
+@Composable
+fun ScopeToggle(scope: Scope, onChange: (Scope) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(3.dp),
+    ) {
+        listOf(Scope.MINE to "Mine", Scope.FAMILY to "Family").forEach { (value, label) ->
+            val selected = scope == value
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .clickable { onChange(value) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** Section heading with an optional action on the right ("See all"). */
+@Composable
+fun SectionHeader(title: String, action: String? = null, onAction: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 22.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        if (action != null && onAction != null) {
+            Text(
+                action,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.clip(CircleShape).clickable(onClick = onAction).padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
 @Composable
 fun Avatar(name: String, size: Dp = 48.dp) {
     val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"

@@ -2,30 +2,55 @@ package app.project.expenseapp.ui
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.project.expenseapp.auth.AuthError
 import app.project.expenseapp.auth.AuthRepository
+import app.project.expenseapp.data.AlreadyPaidException
+import app.project.expenseapp.data.BackupManager
+import app.project.expenseapp.data.BudgetEntity
+import app.project.expenseapp.data.CommitmentEntity
+import app.project.expenseapp.data.Frequency
 import app.project.expenseapp.data.TransactionEntity
 import app.project.expenseapp.data.TransactionRepository
+import app.project.expenseapp.data.TxnType
+import app.project.expenseapp.family.FamilyError
+import app.project.expenseapp.family.FamilyMember
+import app.project.expenseapp.family.FamilyPrefs
+import app.project.expenseapp.family.FamilyRepository
+import app.project.expenseapp.family.FamilyState
+import app.project.expenseapp.family.FamilySync
+import app.project.expenseapp.notify.BudgetAlerts
 import com.google.firebase.auth.FirebaseUser
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class AuthUiState(val busy: Boolean = false, val error: String? = null, val info: String? = null)
+
+/** A snackbar message, optionally with an action such as "Undo". */
+data class UiMessage(val text: String, val actionLabel: String? = null, val action: (() -> Unit)? = null)
+
+enum class Scope { MINE, FAMILY }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val auth = AuthRepository(app)
-    private val transactions = TransactionRepository(app)
+    private val repo = TransactionRepository(app)
+    private val backup = BackupManager(app)
+    private val familyRepo = FamilyRepository()
 
     val user: StateFlow<FirebaseUser?> =
         auth.userChanges().stateIn(viewModelScope, SharingStarted.Eagerly, auth.currentUser)
@@ -37,18 +62,115 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _authUi = MutableStateFlow(AuthUiState())
     val authUi: StateFlow<AuthUiState> = _authUi.asStateFlow()
 
-    val allTransactions: StateFlow<List<TransactionEntity>> = user
-        .flatMapLatest { u -> if (u == null) flowOf(emptyList()) else transactions.observeVisible(u.uid) }
+    /** Which tab the Pending screen opens on: 0 = needs details, 1 = bills & income. */
+    val pendingTab = MutableStateFlow(0)
+
+    private val _message = MutableStateFlow<UiMessage?>(null)
+    val message: StateFlow<UiMessage?> = _message.asStateFlow()
+    fun consumeMessage() { _message.value = null }
+    private fun say(text: String) { _message.value = UiMessage(text) }
+
+    /** True while a save / mark-paid is running, so a double tap can't create two entries. */
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    // ---------- Family ----------
+
+    val family: StateFlow<FamilyState> = user
+        .flatMapLatest { u -> if (u == null) flowOf(FamilyState.None) else familyRepo.state(u) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, FamilyState.Loading)
+
+    private val activeFamily get() = family.value as? FamilyState.Active
+
+    val scope = MutableStateFlow(Scope.MINE)
+
+    // ---------- Data ----------
+
+    val myTransactions: StateFlow<List<TransactionEntity>> = user
+        .flatMapLatest { u -> if (u == null) flowOf(emptyList()) else repo.observeMine(u.uid) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val familyTransactions: StateFlow<List<TransactionEntity>> = family
+        .flatMapLatest { f -> if (f is FamilyState.Active) repo.observeFamily(f.familyId) else flowOf(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** What Home and Insights show: mine, or the whole family's. */
+    val shownTransactions: StateFlow<List<TransactionEntity>> =
+        combine(scope, family, myTransactions, familyTransactions) { s, f, mine, fam ->
+            if (s == Scope.FAMILY && f is FamilyState.Active) fam else mine
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Entries budgets are measured against: the family's when in one. */
+    val budgetTransactions: StateFlow<List<TransactionEntity>> =
+        combine(family, myTransactions, familyTransactions) { f, mine, fam -> if (f is FamilyState.Active) fam else mine }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val pendingTransactions: StateFlow<List<TransactionEntity>> = user
-        .flatMapLatest { u -> if (u == null) flowOf(emptyList()) else transactions.observePending(u.uid) }
+        .flatMapLatest { u -> if (u == null) flowOf(emptyList()) else repo.observePending(u.uid) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val deletedTransactions: StateFlow<List<TransactionEntity>> = user
+        .flatMapLatest { u -> if (u == null) flowOf(emptyList()) else repo.observeDeleted(u.uid) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Budgets and bills belong to the family when in one, otherwise to this account. */
+    private val planningOwner = combine(user, family) { u, f ->
+        when {
+            u == null -> null
+            f is FamilyState.Active -> FamilyPrefs.ownerKey(f.familyId)
+            else -> u.uid
+        }
+    }
+
+    val budgets: StateFlow<List<BudgetEntity>> = planningOwner
+        .flatMapLatest { o -> if (o == null) flowOf(emptyList()) else repo.observeBudgets(o) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val commitments: StateFlow<List<CommitmentEntity>> = planningOwner
+        .flatMapLatest { o -> if (o == null) flowOf(emptyList()) else repo.observeCommitments(o) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** uid -> display name, for "Paid by" and per-member charts. */
+    val memberNames: StateFlow<Map<String, String>> = family
+        .map { f -> if (f is FamilyState.Active) f.members.associate { it.uid to it.displayName } else emptyMap() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
     init {
-        // Anything auto-logged from SMS before sign-in now belongs to the signed-in person.
         viewModelScope.launch {
-            user.collect { u -> if (u != null) transactions.claimLocalEntries(u.uid) }
+            user.collect { u ->
+                if (u != null) {
+                    repo.claimLocalEntries(u.uid)
+                    runCatching { familyRepo.ensureUserDoc(u) }
+                    repo.purgeOldDeleted()
+                }
+            }
+        }
+        // Keep the saved family, and the sync, in step with the live family state.
+        viewModelScope.launch {
+            var lastFamily: FamilyPrefs.Current? = FamilyPrefs.current(getApplication<Application>())
+            family.collect { f ->
+                val app = getApplication<Application>()
+                val u = user.value
+                when (f) {
+                    is FamilyState.Active -> {
+                        if (u == null) return@collect
+                        val now = FamilyPrefs.Current(f.familyId, f.me.role, u.uid)
+                        FamilyPrefs.set(app, now)
+                        FamilySync.start(app, f.familyId, u.uid, f.me.role)
+                        lastFamily = now
+                    }
+                    FamilyState.None, is FamilyState.Pending -> {
+                        val previous = lastFamily
+                        if (previous != null) {
+                            FamilySync.detach(app, previous.familyId, previous.myUid)
+                            FamilyPrefs.set(app, null)
+                            lastFamily = null
+                            scope.value = Scope.MINE
+                        }
+                    }
+                    FamilyState.Loading -> Unit
+                }
+            }
         }
     }
 
@@ -56,6 +178,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Reads the freshest user object, since reload() may not trigger the auth-state listener. */
     fun needsEmailVerificationNow(): Boolean = auth.currentUser?.let { auth.needsEmailVerification(it) } ?: false
+
+    private fun uid(): String? = user.value?.uid
+    private fun myName(): String = user.value?.let { familyRepo.displayNameOf(it) } ?: "Me"
 
     // ---------- Auth ----------
 
@@ -86,7 +211,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun signOut() {
-        viewModelScope.launch { auth.signOut() }
+        viewModelScope.launch {
+            FamilySync.stop()
+            FamilyPrefs.set(getApplication<Application>(), null)
+            auth.signOut()
+        }
     }
 
     fun clearAuthMessage() {
@@ -108,26 +237,236 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Deletes the account: leaves (or, if alone, deletes) the family, removes this account's data
+     * from this phone and Firestore, then deletes the sign-in. An owner with other members must hand
+     * over ownership first.
+     */
+    fun deleteAccount(onDone: () -> Unit) {
+        val u = user.value ?: return
+        guarded {
+            try {
+                val fam = activeFamily
+                when {
+                    fam != null && fam.me.role == app.project.expenseapp.family.Role.OWNER && fam.activeMembers.size > 1 ->
+                        throw FamilyError("You own a family with other members. Make someone else the owner in Family first.")
+                    fam != null && fam.me.role == app.project.expenseapp.family.Role.OWNER -> familyRepo.deleteFamily(u, fam)
+                    fam != null -> familyRepo.leave(u, fam)
+                    family.value is FamilyState.Pending -> familyRepo.cancelRequest(u, (family.value as FamilyState.Pending).familyId)
+                }
+                runCatching { familyRepo.deleteUserDoc(u.uid) }
+                FamilySync.stop()
+                FamilyPrefs.set(getApplication<Application>(), null)
+                repo.deleteAllLocalData(u.uid)
+                auth.deleteSignInAccount()
+                onDone()
+            } catch (e: AuthError) {
+                say(e.message ?: "Couldn't delete the account.")
+            } catch (e: FamilyError) {
+                say(e.message ?: "Couldn't delete the account.")
+            }
+        }
+    }
+
     // ---------- Transactions ----------
 
     suspend fun load(id: Long): TransactionEntity? {
-        val uid = user.value?.uid ?: return null
-        return transactions.get(id, uid)
+        val uid = uid() ?: return null
+        return repo.get(id, uid)
     }
 
-    fun save(txn: TransactionEntity, onDone: () -> Unit) {
-        val uid = user.value?.uid ?: return
-        viewModelScope.launch {
-            transactions.save(txn.copy(userId = uid))
+    suspend fun suggestCategory(txn: TransactionEntity): String? {
+        val uid = uid() ?: return null
+        return repo.suggestCategory(uid, txn.counterparty, txn.id)
+    }
+
+    suspend fun possibleDuplicate(txn: TransactionEntity): TransactionEntity? {
+        val uid = uid() ?: return null
+        return repo.possibleDuplicateOf(uid, txn)
+    }
+
+    suspend fun recentExpenses(): List<TransactionEntity> {
+        val uid = uid() ?: return emptyList()
+        return repo.recentExpenses(uid, System.currentTimeMillis() - 120L * 24 * 60 * 60 * 1000)
+    }
+
+    /** Can this account edit [txn]? Its own entries always; others' only as owner/admin. */
+    fun canEdit(txn: TransactionEntity): Boolean {
+        val me = uid() ?: return false
+        val fam = activeFamily ?: return txn.userId == me
+        val isCreator = (txn.createdBy ?: txn.userId) == me
+        return if (txn.familyId == null) txn.userId == me else app.project.expenseapp.family.FamilyPermissions.canEditEntry(fam.me.role, isCreator)
+    }
+
+    /**
+     * Saves the entry. If [repeat] is a [Frequency], also creates a recurring bill (expense) or
+     * expected income (income) whose next date is one period after this entry.
+     */
+    fun save(txn: TransactionEntity, repeat: String? = null, onDone: () -> Unit) {
+        val uid = uid() ?: return
+        guarded {
+            val saved = repo.save(txn, uid, myName())
+            if (repeat != null) {
+                repo.saveCommitment(
+                    CommitmentEntity(
+                        userId = repo.planningOwner(uid),
+                        title = txn.note.ifBlank { txn.counterparty ?: txn.category },
+                        category = txn.category,
+                        amountPaise = txn.amountPaise,
+                        method = txn.method,
+                        frequency = repeat,
+                        nextDue = Frequency.next(txn.timestamp, repeat),
+                        lender = txn.counterparty,
+                        lastPaidAt = txn.timestamp,
+                        type = txn.type,
+                    ),
+                )
+                say(if (txn.type == TxnType.DEBIT) "Saved. Next payment added under Bills." else "Saved. Next one added under Expected income.")
+            }
+            if (saved.type == TxnType.DEBIT) BudgetAlerts.check(getApplication<Application>(), uid)
             onDone()
         }
     }
 
+    /** Moves to "Recently deleted" and offers Undo. */
     fun delete(id: Long, onDone: () -> Unit) {
-        val uid = user.value?.uid ?: return
-        viewModelScope.launch {
-            transactions.delete(id, uid)
+        val uid = uid() ?: return
+        guarded {
+            repo.softDelete(id, uid, myName())
             onDone()
+            _message.value = UiMessage("Entry deleted", "Undo") { restore(id) }
+        }
+    }
+
+    fun restore(id: Long) {
+        val uid = uid() ?: return
+        viewModelScope.launch {
+            repo.restore(id, uid, myName())
+            say("Entry restored")
+        }
+    }
+
+    // ---------- Budgets ----------
+
+    fun setBudget(category: String, limitPaise: Long) {
+        val uid = uid() ?: return
+        viewModelScope.launch {
+            repo.setBudget(repo.planningOwner(uid), category, limitPaise)
+            say("Budget saved")
+        }
+    }
+
+    fun deleteBudget(budget: BudgetEntity) {
+        viewModelScope.launch { repo.deleteBudget(budget) }
+    }
+
+    // ---------- Bills and recurring income ----------
+
+    fun saveCommitment(c: CommitmentEntity) {
+        val uid = uid() ?: return
+        viewModelScope.launch {
+            repo.saveCommitment(if (c.id == 0L) c.copy(userId = repo.planningOwner(uid)) else c)
+            say("Saved")
+        }
+    }
+
+    fun deleteCommitment(c: CommitmentEntity) {
+        viewModelScope.launch { repo.deleteCommitment(c) }
+    }
+
+    fun markPaid(c: CommitmentEntity) {
+        val uid = uid() ?: return
+        guarded {
+            try {
+                repo.markPaid(c, uid, myName(), System.currentTimeMillis())
+                say(if (c.type == TxnType.DEBIT) "${c.title} marked as paid" else "${c.title} marked as received")
+                if (c.type == TxnType.DEBIT) BudgetAlerts.check(getApplication<Application>(), uid)
+            } catch (e: AlreadyPaidException) {
+                say("${c.title} was already marked for this date.")
+            }
+        }
+    }
+
+    // ---------- Family actions ----------
+
+    fun createFamily(name: String) = familyAction("Family created") { u -> familyRepo.createFamily(u, name) }
+    fun joinFamily(code: String) = familyAction("Request sent. An admin needs to approve it.") { u -> familyRepo.joinWithCode(u, code) }
+    fun cancelRequest() = familyAction("Request cancelled") { u ->
+        (family.value as? FamilyState.Pending)?.let { familyRepo.cancelRequest(u, it.familyId) }
+    }
+    fun approve(m: FamilyMember) = activeAction("${m.displayName} joined the family") { _, f -> familyRepo.approve(f, m) }
+    fun reject(m: FamilyMember) = activeAction("Request declined") { _, f -> familyRepo.reject(f, m) }
+    fun setRole(m: FamilyMember, role: String) = activeAction("Role updated") { _, f -> familyRepo.setRole(f, m, role) }
+    fun removeMember(m: FamilyMember) = activeAction("${m.displayName} removed") { _, f -> familyRepo.remove(f, m) }
+    fun transferOwnership(m: FamilyMember) = activeAction("${m.displayName} is now the owner") { u, f -> familyRepo.transferOwnership(u, f, m) }
+    fun renameFamily(name: String) = activeAction("Name updated") { _, f -> familyRepo.rename(f, name) }
+    fun updateMyProfile(name: String, label: String) = activeAction("Profile updated") { u, f -> familyRepo.updateMyProfile(u, f, name, label) }
+    fun leaveFamily() = activeAction("You left the family") { u, f -> familyRepo.leave(u, f) }
+    fun deleteFamily() = activeAction("Family deleted") { u, f -> familyRepo.deleteFamily(u, f) }
+
+    /** Creates an invite and hands the code to [onCode] (to share). */
+    fun createInvite(label: String, onCode: (String) -> Unit) {
+        val u = user.value ?: return
+        val f = activeFamily ?: return
+        guarded {
+            try {
+                onCode(familyRepo.createInvite(u, f, label))
+            } catch (e: FamilyError) {
+                say(e.message ?: "Couldn't create the invite.")
+            }
+        }
+    }
+
+    private fun familyAction(success: String, block: suspend (FirebaseUser) -> Unit) {
+        val u = user.value ?: return
+        guarded {
+            try {
+                block(u)
+                say(success)
+            } catch (e: FamilyError) {
+                say(e.message ?: "Something went wrong.")
+            } catch (e: Exception) {
+                say(e.message ?: "Something went wrong.")
+            }
+        }
+    }
+
+    private fun activeAction(success: String, block: suspend (FirebaseUser, FamilyState.Active) -> Unit) {
+        val f = activeFamily ?: return
+        familyAction(success) { u -> block(u, f) }
+    }
+
+    // ---------- Backup ----------
+
+    fun exportJson(uri: Uri) = runBackup { "Backup saved: ${backup.exportJson(uri, it)} entries" }
+    fun exportCsv(uri: Uri) = runBackup { "Spreadsheet saved: ${backup.exportCsv(uri, it)} entries" }
+    fun importJson(uri: Uri) = runBackup { me ->
+        val r = backup.importJson(uri, me)
+        "Restored ${r.transactions} entries, ${r.budgets} budgets, ${r.bills} bills"
+    }
+
+    private fun runBackup(block: suspend (String) -> String) {
+        val uid = uid() ?: return
+        viewModelScope.launch {
+            val text = try {
+                withContext(Dispatchers.IO) { block(uid) }
+            } catch (e: Exception) {
+                e.message ?: "Something went wrong."
+            }
+            say(text)
+        }
+    }
+
+    /** Runs [block] unless another guarded action is still running (double-tap protection). */
+    private fun guarded(block: suspend () -> Unit) {
+        if (_busy.value) return
+        _busy.value = true
+        viewModelScope.launch {
+            try {
+                block()
+            } finally {
+                _busy.value = false
+            }
         }
     }
 }

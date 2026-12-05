@@ -113,6 +113,17 @@ class AuthRepository(private val appContext: Context) {
         }
     }
 
+    /** Deletes the Firebase sign-in account itself. Firebase asks for a recent sign-in first. */
+    suspend fun deleteSignInAccount() {
+        val user = auth.currentUser ?: return
+        try {
+            user.delete().await()
+        } catch (e: com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException) {
+            throw AuthError("For your safety, sign out, sign in again, then delete the account straight away.")
+        }
+        signOut()
+    }
+
     private suspend fun <T> friendly(block: suspend () -> T): T = try {
         block()
     } catch (e: FirebaseAuthWeakPasswordException) {

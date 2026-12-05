@@ -26,6 +26,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.PersonRemove
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.GppMaybe
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,10 +68,17 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.project.expenseapp.family.FamilyPermissions
+import app.project.expenseapp.family.FamilyState
+import app.project.expenseapp.family.Role
 import app.project.expenseapp.notify.ReminderScheduler
+import app.project.expenseapp.security.AppLock
 import app.project.expenseapp.ui.theme.Palette
 import app.project.expenseapp.ui.theme.ThemeMode
 import app.project.expenseapp.ui.theme.ThemeSettings
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object Permissions {
     fun hasSms(context: Context) = granted(context, Manifest.permission.RECEIVE_SMS)
@@ -79,7 +102,7 @@ fun rememberResumeTick(): Int {
 }
 
 @Composable
-fun SettingsScreen(vm: MainViewModel) {
+fun SettingsScreen(vm: MainViewModel, onBudgets: () -> Unit, onFamily: () -> Unit, onDeleted: () -> Unit) {
     val context = LocalContext.current
     val user by vm.user.collectAsStateWithLifecycle()
     val themeMode by ThemeSettings.mode.collectAsStateWithLifecycle()
@@ -89,14 +112,30 @@ fun SettingsScreen(vm: MainViewModel) {
     val hasSms = remember(refresh, resumeTick) { Permissions.hasSms(context) }
     val hasNotifications = remember(refresh, resumeTick) { Permissions.hasNotifications(context) }
     val exact = remember(refresh, resumeTick) { ReminderScheduler.canBeExact(context) }
+    val lockAvailable = remember(resumeTick) { AppLock.isAvailable(context) }
     var remindersOn by remember { mutableStateOf(ReminderScheduler.isEnabled(context)) }
+    var lockOn by remember { mutableStateOf(AppLock.isEnabled(context)) }
     var showRestrictedHelp by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
+    var confirmRestore by remember { mutableStateOf(false) }
+    var confirmDeleteAccount by remember { mutableStateOf(false) }
+    val family by vm.family.collectAsStateWithLifecycle()
+    val deletedCount = vm.deletedTransactions.collectAsStateWithLifecycle().value.size
 
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         refresh++
         ReminderScheduler.scheduleAll(context)
         if (result[Manifest.permission.RECEIVE_SMS] == false) showRestrictedHelp = true
+    }
+    val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    val exportJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let { vm.exportJson(it) }
+    }
+    val exportCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        uri?.let { vm.exportCsv(it) }
+    }
+    val importJson = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { vm.importJson(it) }
     }
 
     fun requestMissing() {
@@ -106,7 +145,7 @@ fun SettingsScreen(vm: MainViewModel) {
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
-        if (wanted.isNotEmpty()) launcher.launch(wanted.toTypedArray())
+        if (wanted.isNotEmpty()) permissionLauncher.launch(wanted.toTypedArray())
     }
 
     val name = user?.displayName?.takeIf { it.isNotBlank() } ?: user?.email?.substringBefore('@') ?: "You"
@@ -119,7 +158,7 @@ fun SettingsScreen(vm: MainViewModel) {
     ) {
         ScreenTitle("Settings")
 
-        // Profile card
+        // Account
         SoftCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Avatar(name, size = 56.dp)
@@ -137,34 +176,39 @@ fun SettingsScreen(vm: MainViewModel) {
             }
         }
 
-        SectionLabel("Auto-logging")
+        SectionLabel("Family")
+        SettingsGroup {
+            val f = family
+            SettingRow(
+                Icons.Rounded.Groups, Palette.Teal,
+                when (f) {
+                    is FamilyState.Active -> f.name
+                    is FamilyState.Pending -> "Waiting to join ${f.familyName}"
+                    else -> "Family group"
+                },
+                when (f) {
+                    is FamilyState.Active -> "${f.activeMembers.size} of ${FamilyPermissions.MAX_MEMBERS} members · you're ${Role.label(f.me.role).lowercase()}"
+                    is FamilyState.Pending -> "An admin needs to approve your request"
+                    else -> "Create a family or join one with a code"
+                },
+                trailing = { Chevron() },
+                onClick = onFamily,
+            )
+        }
+
+        SectionLabel("Automation")
         SettingsGroup {
             SettingRow(
-                emoji = "📩",
-                tint = Palette.Teal,
-                title = "Read bank SMS",
-                subtitle = if (hasSms) "UPI, card and bank payments log themselves" else "Off: tap to allow",
+                Icons.Rounded.Sms, Palette.Teal, "Read bank SMS",
+                if (hasSms) "UPI, card and bank payments log themselves" else "Off: tap to allow",
                 trailing = { StatusPill(hasSms) },
                 onClick = { if (!hasSms) requestMissing() },
-            )
-            RowDivider()
-            SettingRow(
-                emoji = "🔔",
-                tint = Palette.Amber,
-                title = "Notifications",
-                subtitle = "\"Add details\" alerts and reminders",
-                trailing = { StatusPill(hasNotifications) },
-                onClick = { if (!hasNotifications) requestMissing() else context.startActivity(Permissions.appDetailsIntent(context)) },
             )
             if (!hasSms) {
                 RowDivider()
                 SettingRow(
-                    emoji = "🔓",
-                    tint = Palette.Coral,
-                    title = "SMS blocked by Android?",
-                    subtitle = "How to allow restricted settings",
-                    trailing = { Chevron() },
-                    onClick = { showRestrictedHelp = true },
+                    Icons.Rounded.GppMaybe, Palette.Coral, "SMS blocked by Android?", "How to allow restricted settings",
+                    trailing = { Chevron() }, onClick = { showRestrictedHelp = true },
                 )
             }
         }
@@ -175,13 +219,16 @@ fun SettingsScreen(vm: MainViewModel) {
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
         )
 
-        SectionLabel("Reminders")
+        SectionLabel("Notifications & reminders")
         SettingsGroup {
             SettingRow(
-                emoji = "⏰",
-                tint = Palette.Tangerine,
-                title = "Daily reminders",
-                subtitle = "3:00 pm and 9:00 pm, to log cash spends",
+                Icons.Rounded.NotificationsActive, Palette.Amber, "Notifications", "Auto-logged payments, bills and budget alerts",
+                trailing = { StatusPill(hasNotifications) },
+                onClick = { if (!hasNotifications) requestMissing() else context.startActivity(Permissions.appDetailsIntent(context)) },
+            )
+            RowDivider()
+            SettingRow(
+                Icons.Rounded.Alarm, Palette.Tangerine, "Daily reminders", "3:00 pm and 9:00 pm, with bills due",
                 trailing = {
                     Switch(
                         checked = remindersOn,
@@ -197,31 +244,26 @@ fun SettingsScreen(vm: MainViewModel) {
             if (remindersOn && !exact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 RowDivider()
                 SettingRow(
-                    emoji = "🎯",
-                    tint = Palette.Mint,
-                    title = "Exact timing",
-                    subtitle = "Without this, reminders may be up to 10 minutes late",
+                    Icons.Rounded.Timer, Palette.Mint, "Exact timing", "Without this, reminders may be up to 10 minutes late",
                     trailing = { Chevron() },
                     onClick = {
-                        context.startActivity(
-                            Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")),
-                        )
+                        context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")))
                     },
                 )
             }
         }
 
+        SectionLabel("Money")
+        SettingsGroup {
+            SettingRow(Icons.Rounded.Savings, Palette.Mint, "Budgets", "Monthly budget and category limits", trailing = { Chevron() }, onClick = onBudgets)
+        }
+
         SectionLabel("Appearance")
         SettingsGroup {
             SettingRow(
-                emoji = "🌙",
-                tint = Palette.Pink,
-                title = "Theme",
-                subtitle = null,
+                Icons.Rounded.DarkMode, Palette.Pink, "Theme", null,
                 trailing = {
-                    Row(
-                        Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(3.dp),
-                    ) {
+                    Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(3.dp)) {
                         ThemeMode.entries.forEach { mode ->
                             val selected = mode == themeMode
                             Box(
@@ -229,7 +271,7 @@ fun SettingsScreen(vm: MainViewModel) {
                                     .clip(CircleShape)
                                     .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
                                     .clickable { ThemeSettings.set(context, mode) }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
                             ) {
                                 Text(
                                     when (mode) {
@@ -249,15 +291,67 @@ fun SettingsScreen(vm: MainViewModel) {
             )
         }
 
+        SectionLabel("Security")
+        SettingsGroup {
+            SettingRow(
+                Icons.Rounded.Fingerprint, Palette.Sky, "App lock",
+                if (lockAvailable) "Fingerprint, face or phone PIN to open" else "Set a screen lock on your phone first",
+                trailing = {
+                    Switch(
+                        checked = lockOn && lockAvailable,
+                        enabled = lockAvailable,
+                        onCheckedChange = {
+                            lockOn = it
+                            AppLock.setEnabled(context, it)
+                        },
+                        colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
+                    )
+                },
+                onClick = null,
+            )
+        }
+
+        SectionLabel("Data & backup")
+        SettingsGroup {
+            SettingRow(
+                Icons.Rounded.Backup, Palette.Tangerine, "Back up to a file", "Save everything as a backup file (JSON)",
+                trailing = { Chevron() }, onClick = { exportJson.launch("family-expenses-backup-$today.json") },
+            )
+            RowDivider()
+            SettingRow(
+                Icons.Rounded.Restore, Palette.Teal, "Restore from a backup", "Adds entries from a backup file; nothing is deleted",
+                trailing = { Chevron() }, onClick = { confirmRestore = true },
+            )
+            RowDivider()
+            SettingRow(
+                Icons.Rounded.DeleteSweep, Palette.Coral, "Recently deleted",
+                if (deletedCount == 0) "Nothing deleted" else "$deletedCount entr${if (deletedCount == 1) "y" else "ies"} · restorable for 30 days",
+                trailing = { Chevron() }, onClick = onDeleted,
+            )
+            RowDivider()
+            SettingRow(
+                Icons.Rounded.TableChart, Palette.Mint, "Export spreadsheet", "All entries as CSV, opens in Excel or Sheets",
+                trailing = { Chevron() }, onClick = { exportCsv.launch("family-expenses-$today.csv") },
+            )
+        }
+        Text(
+            "Personal and private entries live on this phone. Family entries are also kept in your family's cloud space. Back up before changing phones.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+        )
+
         SectionLabel("Account")
         SettingsGroup {
             SettingRow(
-                emoji = "🚪",
-                tint = Palette.Coral,
-                title = "Sign out",
-                subtitle = "Entries stay on this phone",
-                trailing = { Chevron() },
-                onClick = { confirmSignOut = true },
+                Icons.AutoMirrored.Rounded.Logout, Palette.Coral, "Sign out", "Entries stay on this phone",
+                trailing = { Chevron() }, onClick = { confirmSignOut = true },
+            )
+            RowDivider()
+            SettingRow(
+                Icons.Rounded.PersonRemove, Palette.Coral, "Delete account",
+                "Removes your sign-in and your data from this app",
+                trailing = { Chevron() }, onClick = { confirmDeleteAccount = true },
             )
         }
 
@@ -288,6 +382,42 @@ fun SettingsScreen(vm: MainViewModel) {
                 }) { Text("Open App info") }
             },
             dismissButton = { TextButton(onClick = { showRestrictedHelp = false }) { Text("Later") } },
+        )
+    }
+
+    if (confirmRestore) {
+        AlertDialog(
+            onDismissRequest = { confirmRestore = false },
+            title = { Text("Restore from a backup?") },
+            text = { Text("Entries, budgets and bills from the file are added to this account. Entries already here are skipped, so nothing is duplicated or deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRestore = false
+                    importJson.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
+                }) { Text("Choose file") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (confirmDeleteAccount) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAccount = false },
+            title = { Text("Delete your account?") },
+            text = {
+                Text(
+                    "This signs you out for good and deletes your entries, budgets and bills from this phone. " +
+                        "You'll leave your family; entries you shared stay with the family. If you own a family with other " +
+                        "members, make someone else the owner first. Back up first if you want a copy. This can't be undone.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteAccount = false
+                    vm.deleteAccount {}
+                }) { Text("Delete account", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteAccount = false }) { Text("Cancel") } },
         )
     }
 
@@ -335,8 +465,18 @@ private fun StatusPill(on: Boolean) {
 }
 
 @Composable
+private fun SoonPill() {
+    Text(
+        "Coming next",
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.labelMedium,
+        modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 12.dp, vertical = 6.dp),
+    )
+}
+
+@Composable
 private fun SettingRow(
-    emoji: String,
+    icon: ImageVector,
     tint: Color,
     title: String,
     subtitle: String?,
@@ -351,7 +491,7 @@ private fun SettingRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        EmojiTile(emoji, tint, size = 44.dp)
+        IconTile(icon, tint, size = 44.dp)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             if (subtitle != null) {

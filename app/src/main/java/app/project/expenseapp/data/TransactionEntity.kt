@@ -3,11 +3,12 @@ package app.project.expenseapp.data
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import java.util.UUID
 
 /** Stored as plain strings so the database stays readable and needs no converters. */
 object TxnType {
     const val DEBIT = "DEBIT"   // money out (expense)
-    const val CREDIT = "CREDIT" // money in (income)
+    const val CREDIT = "CREDIT" // money in (income or refund)
 }
 
 object PayMethod {
@@ -22,16 +23,24 @@ object PayMethod {
 object TxnSource {
     const val MANUAL = "MANUAL"
     const val SMS = "SMS"
+    const val BILL = "BILL" // created by "Mark paid / received" on a bill or recurring income
 }
 
 object TxnStatus {
     const val COMPLETE = "COMPLETE"
-    const val PENDING_DETAILS = "PENDING_DETAILS" // logged, but tags/details not filled in yet
+    const val PENDING_DETAILS = "PENDING_DETAILS" // logged, but category not chosen yet
     const val IGNORED = "IGNORED"                 // "Not an expense" / self-transfer
+}
+
+object Visibility {
+    const val FAMILY = "FAMILY"   // shared with the family (when in one)
+    const val PRIVATE = "PRIVATE" // only on this account, never uploaded
 }
 
 /** Used for anything logged while nobody is signed in on this phone; re-assigned at sign-in. */
 const val LOCAL_USER_ID = "local"
+
+fun newUuid(): String = UUID.randomUUID().toString().replace("-", "")
 
 @Entity(
     tableName = "transactions",
@@ -40,17 +49,21 @@ const val LOCAL_USER_ID = "local"
         // Manual entries have a null key, and SQLite treats NULLs as distinct.
         Index(value = ["userId", "dedupeKey"], unique = true),
         Index(value = ["userId", "timestamp"]),
+        Index(value = ["uuid"], unique = true),
+        Index(value = ["familyId", "timestamp"]),
     ],
 )
 data class TransactionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** Account that created this entry (owner of the row). */
     val userId: String,
     /** Amount in paise (₹1 = 100), never floating point. Always positive; [type] gives the direction. */
     val amountPaise: Long,
     val type: String,
+    /** Payment method: CASH / UPI / CARD / BANK / OTHER. */
     val method: String,
     val timestamp: Long,
-    /** Comma-separated tags, e.g. "Fuel, Office". Empty = details pending. */
+    /** Optional extra labels, comma-separated, e.g. "Tomatoes, Onions". */
     val tags: String = "",
     val note: String = "",
     val counterparty: String? = null,
@@ -59,4 +72,29 @@ data class TransactionEntity(
     val source: String = TxnSource.MANUAL,
     val status: String = TxnStatus.COMPLETE,
     val dedupeKey: String? = null,
+    /** One of [Categories]. Empty = details pending. (v2) */
+    val category: String = "",
+    // ---------- v3 ----------
+    /** Stable id shared across phones (Firestore document id). */
+    val uuid: String = newUuid(),
+    /** Family this entry is shared with; null = personal / not in a family. */
+    val familyId: String? = null,
+    val createdBy: String? = null,
+    val updatedBy: String? = null,
+    /** Family member who paid (or received). null = [userId]. */
+    val paidBy: String? = null,
+    val visibility: String = Visibility.FAMILY,
+    /** Last change time (millis). Newest change wins when two phones edit the same entry. */
+    val updatedAt: Long = 0,
+    /** Soft delete: set = in "Recently deleted", restorable for 30 days. */
+    val deletedAt: Long? = null,
+    /** For refunds: uuid of the original expense. */
+    val refundOf: String? = null,
+    /** Bill / recurring income this payment settled. */
+    val commitmentUuid: String? = null,
+    /** JSON list of changes: who did what and when. See [History]. */
+    val history: String = "[]",
 )
+
+/** Family member who paid (or received) this entry. Kept outside the class so Room ignores it. */
+val TransactionEntity.payer: String get() = paidBy ?: createdBy ?: userId

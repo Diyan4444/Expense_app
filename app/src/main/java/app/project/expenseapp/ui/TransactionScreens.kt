@@ -7,8 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,16 +26,33 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.MarkEmailUnread
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -59,11 +75,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.project.expenseapp.data.BudgetMath
+import app.project.expenseapp.data.Categories
+import app.project.expenseapp.data.CommitmentEntity
+import app.project.expenseapp.data.Frequency
+import app.project.expenseapp.data.History
+import app.project.expenseapp.data.Visibility
+import app.project.expenseapp.family.FamilyPermissions
 import app.project.expenseapp.data.PayMethod
 import app.project.expenseapp.data.TransactionEntity
 import app.project.expenseapp.data.TxnSource
 import app.project.expenseapp.data.TxnStatus
 import app.project.expenseapp.data.TxnType
+import app.project.expenseapp.data.Totals
+import app.project.expenseapp.data.payer
+import app.project.expenseapp.family.FamilyState
 import app.project.expenseapp.ui.theme.LocalMoneyColors
 import app.project.expenseapp.ui.theme.Palette
 import app.project.expenseapp.util.Money
@@ -71,44 +97,80 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 // ---------- Date helpers ----------
+
+private const val DAY_MS = 24L * 60 * 60 * 1000
 
 internal fun startOfDay(millis: Long): Long = Calendar.getInstance().apply {
     timeInMillis = millis
     set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
 }.timeInMillis
 
-internal fun startOfMonth(millis: Long): Long = Calendar.getInstance().apply {
-    timeInMillis = startOfDay(millis)
-    set(Calendar.DAY_OF_MONTH, 1)
-}.timeInMillis
+internal fun startOfMonth(millis: Long): Long = BudgetMath.monthStart(millis)
+
+/** The date picker returns UTC midnight of the chosen day; turn it into local midnight. */
+internal fun utcPickerToLocalDay(utcMillis: Long): Long {
+    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = utcMillis }
+    return Calendar.getInstance().apply {
+        clear()
+        set(utc.get(Calendar.YEAR), utc.get(Calendar.MONTH), utc.get(Calendar.DAY_OF_MONTH))
+    }.timeInMillis
+}
+
+/** Local day -> UTC midnight, for pre-selecting a day in the date picker. */
+internal fun localDayToUtcPicker(localMillis: Long): Long {
+    val local = Calendar.getInstance().apply { timeInMillis = localMillis }
+    return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH))
+    }.timeInMillis
+}
 
 private fun dayHeader(dayStart: Long): String {
     val today = startOfDay(System.currentTimeMillis())
-    val yesterday = startOfDay(today - 12 * 60 * 60 * 1000L)
     return when (dayStart) {
         today -> "Today"
-        yesterday -> "Yesterday"
+        startOfDay(today - DAY_MS / 2) -> "Yesterday"
         else -> SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date(dayStart))
     }
 }
 
 private fun timeOf(millis: Long) = SimpleDateFormat("h:mm\na", Locale.getDefault()).format(Date(millis))
 
+/** "Due today", "Due in 3 days", "Overdue by 2 days". */
+internal fun dueText(nextDue: Long): Pair<String, Color> {
+    val days = ((startOfDay(nextDue) - startOfDay(System.currentTimeMillis())) / DAY_MS).toInt()
+    return when {
+        days < 0 -> "Overdue by ${-days} day${if (days == -1) "" else "s"}" to Palette.Coral
+        days == 0 -> "Due today" to Palette.Amber
+        days == 1 -> "Due tomorrow" to Palette.Amber
+        days <= 7 -> "Due in $days days" to Palette.Tangerine
+        else -> "Due " + SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(nextDue)) to Palette.Mint
+    }
+}
+
 // ---------- Transaction card (time on the left, tinted card on the right) ----------
 
 @Composable
-fun TransactionCard(txn: TransactionEntity, onClick: () -> Unit) {
-    val look = TagStyle.lookFor(txn)
+fun TransactionCard(txn: TransactionEntity, payerName: String? = null, onClick: () -> Unit) {
+    val look = CategoryStyle.lookFor(txn)
     val money = LocalMoneyColors.current
     val pending = txn.status == TxnStatus.PENDING_DETAILS
-    val title = TagStyle.tagsOf(txn).joinToString(", ").ifBlank {
-        txn.counterparty ?: if (txn.method == PayMethod.CASH) "Cash" else "Payment"
+    val title = if (pending && txn.category.isBlank()) {
+        txn.counterparty ?: "${CategoryStyle.methodLabel(txn.method)} payment"
+    } else {
+        CategoryStyle.categoryOf(txn)
     }
     val subtitle = buildString {
-        append(TagStyle.methodEmoji(txn.method)).append(' ').append(TagStyle.methodLabel(txn.method))
-        val extra = if (txn.tags.isNotBlank()) txn.counterparty ?: txn.note.takeIf { it.isNotBlank() } else txn.note.takeIf { it.isNotBlank() }
+        if (payerName != null) append(payerName).append(" · ")
+        append(CategoryStyle.methodLabel(txn.method))
+        val extra = listOfNotNull(
+            CategoryStyle.tagsOf(txn).takeIf { it.isNotEmpty() }?.joinToString(", "),
+            txn.counterparty?.takeIf { !pending },
+            txn.note.takeIf { it.isNotBlank() },
+        ).firstOrNull()
         if (extra != null) append(" · ").append(extra)
     }
     Row(
@@ -133,12 +195,12 @@ fun TransactionCard(txn: TransactionEntity, onClick: () -> Unit) {
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            EmojiTile(look.emoji, look.color, size = 42.dp, circle = true)
+            IconTile(look.icon, look.color, size = 42.dp, circle = true)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    if (pending) "Tap to add details" else subtitle,
+                    if (pending) "Tap to choose a category" else subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (pending) Palette.Amber else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -158,6 +220,7 @@ fun TransactionCard(txn: TransactionEntity, onClick: () -> Unit) {
 
 // ---------- Home ----------
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     vm: MainViewModel,
@@ -165,28 +228,53 @@ fun HomeScreen(
     onOpen: (Long) -> Unit,
     onSetup: () -> Unit,
     onPending: () -> Unit,
+    onBills: () -> Unit,
+    onBudgets: () -> Unit,
+    onInsights: () -> Unit,
 ) {
-    val list by vm.allTransactions.collectAsStateWithLifecycle()
+    val list by vm.shownTransactions.collectAsStateWithLifecycle()
+    val budgetList by vm.budgetTransactions.collectAsStateWithLifecycle()
     val pending by vm.pendingTransactions.collectAsStateWithLifecycle()
+    val budgets by vm.budgets.collectAsStateWithLifecycle()
+    val bills by vm.commitments.collectAsStateWithLifecycle()
     val user by vm.user.collectAsStateWithLifecycle()
+    val family by vm.family.collectAsStateWithLifecycle()
+    val scope by vm.scope.collectAsStateWithLifecycle()
+    val names by vm.memberNames.collectAsStateWithLifecycle()
+    val inFamily = family is FamilyState.Active
+    val showPayer = inFamily && scope == Scope.FAMILY
     val money = LocalMoneyColors.current
 
     var query by rememberSaveable { mutableStateOf("") }
     var selectedDay by rememberSaveable { mutableLongStateOf(0L) } // 0 = all days
+    var showCalendar by remember { mutableStateOf(false) }
 
     val monthStart = remember { startOfMonth(System.currentTimeMillis()) }
     val thisMonth = remember(list) { list.filter { it.timestamp >= monthStart } }
-    val spent = thisMonth.filter { it.type == TxnType.DEBIT }.sumOf { it.amountPaise }
-    val received = thisMonth.filter { it.type == TxnType.CREDIT }.sumOf { it.amountPaise }
+    val spent = Totals.spent(thisMonth)
+    val received = Totals.income(thisMonth)
+    val nextMonth = remember { BudgetMath.nextMonthStart() }
+    val expectedIncome = remember(bills) { Totals.expectedIncome(bills, nextMonth) }
+    val usage = remember(budgets, budgetList) { BudgetMath.usage(budgets, budgetList.filter { it.timestamp >= monthStart }) }
+    val overall = usage.firstOrNull { it.budget.category.isEmpty() }
 
-    val last7Days = remember {
-        val today = startOfDay(System.currentTimeMillis())
-        (6 downTo 0).map { startOfDay(today - it * 24L * 60 * 60 * 1000) }
+    val topCategories = remember(thisMonth) {
+        Totals.byCategory(thisMonth.filter { it.category.isNotBlank() })
+            .toList()
+            .sortedByDescending { it.second }
+            .take(3)
     }
+    val dueSoon = remember(bills) {
+        val weekAhead = System.currentTimeMillis() + 7 * DAY_MS
+        bills.filter { it.nextDue < weekAhead }.take(3)
+    }
+
+    val today = remember { startOfDay(System.currentTimeMillis()) }
+    val recentDays = remember { (13 downTo 0).map { startOfDay(today - it * DAY_MS + DAY_MS / 2) } }
     val daysWithEntries = remember(list) { list.map { startOfDay(it.timestamp) }.toSet() }
 
     val filtered = remember(list, query, selectedDay) {
-        list.filter { (selectedDay == 0L || startOfDay(it.timestamp) == selectedDay) && TagStyle.matches(it, query) }
+        list.filter { (selectedDay == 0L || startOfDay(it.timestamp) == selectedDay) && CategoryStyle.matches(it, query) }
     }
     val grouped = remember(filtered) { filtered.groupBy { startOfDay(it.timestamp) } }
 
@@ -204,16 +292,18 @@ fun HomeScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Hi, $firstName", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date()),
+                        (family as? FamilyState.Active)?.name ?: SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date()),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (inFamily) ScopeToggle(scope, onChange = { vm.scope.value = it })
             }
         }
 
         // Hero card
         item {
+            val ink = Color(0xFF1E0E02)
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -222,67 +312,140 @@ fun HomeScreen(
                     .background(HeroBrush)
                     .padding(20.dp),
             ) {
-                val ink = Color(0xFF1E0E02)
                 Text(
-                    "Spent in " + SimpleDateFormat("MMMM", Locale.getDefault()).format(Date()),
+                    (if (showPayer) "Family spent in " else "Spent in ") + SimpleDateFormat("MMMM", Locale.getDefault()).format(Date()),
                     color = ink.copy(alpha = 0.75f),
                     style = MaterialTheme.typography.labelLarge,
                 )
                 Text(Money.format(spent), color = ink, style = MaterialTheme.typography.displaySmall)
+                if (overall != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.35f)),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(overall.fraction.coerceIn(0.02f, 1f))
+                                .height(8.dp)
+                                .clip(CircleShape)
+                                .background(if (overall.fraction >= 1f) Palette.CoralDeep else ink),
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (overall.remainingPaise >= 0) {
+                            "${Money.format(overall.remainingPaise)} left of ${Money.format(overall.budget.limitPaise)} budget"
+                        } else {
+                            "Over budget by ${Money.format(-overall.remainingPaise)}"
+                        },
+                        color = ink,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.clickable(onClick = onBudgets),
+                    )
+                }
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HeroStat("Income", Money.format(received), Modifier.weight(1f))
-                    HeroStat("Net", (if (received - spent < 0) "-" else "") + Money.format(kotlin.math.abs(received - spent)), Modifier.weight(1f))
+                    HeroStat(
+                        if (expectedIncome > 0) "Income (+${Money.format(expectedIncome)} due)" else "Income",
+                        Money.format(received),
+                        Modifier.weight(1f),
+                    )
+                    HeroStat(
+                        "Net",
+                        (if (received - spent < 0) "-" else "") + Money.format(kotlin.math.abs(received - spent)),
+                        Modifier.weight(1f),
+                    )
                     HeroStat("Pending", "${pending.size}", Modifier.weight(1f))
                 }
             }
         }
 
+        if (overall == null) {
+            item {
+                Banner(Icons.Rounded.Tune, Palette.Mint, "Set a monthly budget", "See how much is left as you spend.", "Set", onBudgets)
+            }
+        }
         if (setupMissing) {
             item {
                 Banner(
-                    emoji = "📩",
-                    tint = Palette.Coral,
-                    title = "Auto-logging is off",
-                    text = "Allow SMS and notifications so UPI, card and bank payments log themselves.",
-                    action = "Set up",
-                    onClick = onSetup,
+                    Icons.Rounded.Sms, Palette.Coral, "Auto-logging is off",
+                    "Allow SMS and notifications so UPI, card and bank payments log themselves.", "Set up", onSetup,
                 )
             }
         }
         if (pending.isNotEmpty()) {
             item {
                 Banner(
-                    emoji = "⏳",
-                    tint = Palette.Amber,
-                    title = "${pending.size} payment${if (pending.size == 1) "" else "s"} need details",
-                    text = "Add tags so your charts stay accurate.",
-                    action = "Review",
-                    onClick = onPending,
+                    Icons.Rounded.MarkEmailUnread, Palette.Amber,
+                    "${pending.size} payment${if (pending.size == 1) "" else "s"} need a category",
+                    "So your charts and budgets stay accurate.", "Review", onPending,
                 )
             }
         }
 
-        // Day strip
+        if (dueSoon.isNotEmpty()) {
+            item { SectionHeader("Coming up", "See all", onBills) }
+            items(dueSoon, key = { "b" + it.id }) { bill -> BillRow(bill, onClick = onBills) }
+        }
+
+        if (topCategories.isNotEmpty()) {
+            item { SectionHeader("Top categories this month", "Insights", onInsights) }
+            item {
+                SoftCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    topCategories.forEachIndexed { index, (name, paise) ->
+                        val look = CategoryStyle.lookFor(name)
+                        val share = if (spent > 0) paise.toFloat() / spent else 0f
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconTile(look.icon, look.color, size = 38.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Row {
+                                    Text(name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                    Text(Money.format(paise), style = MaterialTheme.typography.titleSmall)
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                UsageBar(share, look.color, height = 6.dp)
+                            }
+                        }
+                        if (index < topCategories.lastIndex) Spacer(Modifier.height(2.dp))
+                    }
+                }
+            }
+        }
+
+        item { SectionHeader("Transactions") }
+
+        // Day strip with calendar
         item {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 20.dp),
             ) {
-                item { DayChip(top = "All", bottom = "•", selected = selectedDay == 0L, dot = false) { selectedDay = 0L } }
-                items(last7Days) { day ->
+                item {
+                    DayChip(top = "All", bottom = "", selected = selectedDay == 0L, dot = false, icon = null) { selectedDay = 0L }
+                }
+                item {
+                    val custom = selectedDay != 0L && selectedDay !in recentDays
                     DayChip(
-                        top = SimpleDateFormat("EEE", Locale.getDefault()).format(Date(day)).take(2),
+                        top = if (custom) SimpleDateFormat("MMM", Locale.getDefault()).format(Date(selectedDay)) else "Pick",
+                        bottom = if (custom) SimpleDateFormat("d", Locale.getDefault()).format(Date(selectedDay)) else "",
+                        selected = custom,
+                        dot = false,
+                        icon = if (custom) null else Icons.Rounded.CalendarMonth,
+                    ) { showCalendar = true }
+                }
+                items(recentDays.reversed()) { day ->
+                    DayChip(
+                        top = if (day == today) "Today" else SimpleDateFormat("EEE", Locale.getDefault()).format(Date(day)).take(3),
                         bottom = SimpleDateFormat("d", Locale.getDefault()).format(Date(day)),
                         selected = selectedDay == day,
                         dot = day in daysWithEntries,
+                        icon = null,
                     ) { selectedDay = if (selectedDay == day) 0L else day }
                 }
             }
         }
 
-        // Search
         item {
             SearchField(query, onChange = { query = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
         }
@@ -290,12 +453,12 @@ fun HomeScreen(
         if (filtered.isEmpty()) {
             item {
                 EmptyState(
-                    emoji = if (list.isEmpty()) "🪙" else "🔍",
+                    icon = if (list.isEmpty()) Icons.Rounded.Notifications else Icons.Rounded.Search,
                     title = if (list.isEmpty()) "Nothing logged yet" else "No matches",
                     text = if (list.isEmpty()) {
                         "Tap + for cash spends. UPI, card and bank payments show up here by themselves."
                     } else {
-                        "Try another word, like a tag (\"petrol\" finds Fuel), a name or an amount."
+                        "Try another word: a category (\"petrol\" finds Fuel), a name or an amount."
                     },
                 )
             }
@@ -314,8 +477,26 @@ fun HomeScreen(
                     }
                 }
             }
-            items(entries, key = { it.id }) { txn -> TransactionCard(txn) { onOpen(txn.id) } }
+            items(entries, key = { it.id }) { txn ->
+                TransactionCard(txn, payerName = if (showPayer) names[txn.payer] ?: "Member" else null) { onOpen(txn.id) }
+            }
         }
+    }
+
+    if (showCalendar) {
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = localDayToUtcPicker(if (selectedDay != 0L) selectedDay else today),
+        )
+        DatePickerDialog(
+            onDismissRequest = { showCalendar = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { selectedDay = utcPickerToLocalDay(it) }
+                    showCalendar = false
+                }) { Text("Show") }
+            },
+            dismissButton = { TextButton(onClick = { showCalendar = false }) { Text("Cancel") } },
+        ) { DatePicker(state = state) }
     }
 }
 
@@ -333,22 +514,28 @@ private fun HeroStat(label: String, value: String, modifier: Modifier) {
 }
 
 @Composable
-private fun DayChip(top: String, bottom: String, selected: Boolean, dot: Boolean, onClick: () -> Unit) {
+private fun DayChip(top: String, bottom: String, selected: Boolean, dot: Boolean, icon: ImageVector?, onClick: () -> Unit) {
     Column(
         Modifier
-            .width(52.dp)
-            .clip(CircleShape)
+            .width(56.dp)
+            .height(76.dp)
+            .clip(MaterialTheme.shapes.large)
             .then(
                 if (selected) Modifier.background(HeroBrush)
                 else Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
             )
             .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
+            .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         val color = if (selected) Color(0xFF1E0E02) else MaterialTheme.colorScheme.onSurface
-        Text(top, style = MaterialTheme.typography.labelMedium, color = color.copy(alpha = 0.7f))
-        Text(bottom, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.Bold)
+        Text(top, style = MaterialTheme.typography.labelMedium, color = color.copy(alpha = 0.75f), maxLines = 1)
+        if (icon != null) {
+            Icon(icon, contentDescription = "Pick a date", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        } else if (bottom.isNotEmpty()) {
+            Text(bottom, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.Bold)
+        }
         Box(
             Modifier
                 .padding(top = 4.dp)
@@ -359,22 +546,68 @@ private fun DayChip(top: String, bottom: String, selected: Boolean, dot: Boolean
     }
 }
 
+/** One bill / EMI row, used on Home and in the Bills tab. */
+@Composable
+fun BillRow(bill: CommitmentEntity, onClick: () -> Unit, trailing: @Composable () -> Unit = {}) {
+    val look = CategoryStyle.lookFor(bill.category)
+    val (due, dueColor) = dueText(bill.nextDue)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 5.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, dueColor.copy(alpha = 0.35f), MaterialTheme.shapes.large)
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconTile(look.icon, look.color, size = 42.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(bill.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                buildString {
+                    append(due)
+                    append(" · ").append(Frequency.label(bill.frequency))
+                    bill.remainingCount?.let { append(" · ").append(it).append(" left") }
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = dueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            val money = LocalMoneyColors.current
+            Text(
+                (if (bill.type == TxnType.CREDIT) "+" else "") + Money.format(bill.amountPaise),
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (bill.type == TxnType.CREDIT) money.credit else MaterialTheme.colorScheme.onSurface,
+            )
+            trailing()
+        }
+    }
+}
+
 @Composable
 fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .height(52.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = 16.dp),
+            .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) {
-                Text("Search: petrol, groceries, Raju, 250…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Search: petrol, groceries, Raju, 250…", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             BasicTextField(
                 value = query,
@@ -392,7 +625,7 @@ fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = 
 }
 
 @Composable
-fun Banner(emoji: String, tint: Color, title: String, text: String, action: String, onClick: () -> Unit) {
+fun Banner(icon: ImageVector, tint: Color, title: String, text: String, action: String, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -404,7 +637,7 @@ fun Banner(emoji: String, tint: Color, title: String, text: String, action: Stri
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        EmojiTile(emoji, tint, size = 40.dp)
+        IconTile(icon, tint, size = 40.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
@@ -416,55 +649,51 @@ fun Banner(emoji: String, tint: Color, title: String, text: String, action: Stri
 }
 
 @Composable
-fun EmptyState(emoji: String, title: String, text: String) {
+fun EmptyState(icon: ImageVector, title: String, text: String) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(emoji, fontSize = 48.sp)
-        Spacer(Modifier.height(12.dp))
+        IconTile(icon, Palette.Tangerine, size = 64.dp, circle = true)
+        Spacer(Modifier.height(14.dp))
         Text(title, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(text, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
-// ---------- Pending ----------
-
-@Composable
-fun PendingScreen(vm: MainViewModel, onOpen: (Long) -> Unit) {
-    val list by vm.pendingTransactions.collectAsStateWithLifecycle()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
-        item {
-            ScreenTitle(
-                "Needs details",
-                subtitle = if (list.isEmpty()) "You're all caught up" else "${list.size} auto-logged payment${if (list.size == 1) "" else "s"}",
-            )
-        }
-        if (list.isEmpty()) {
-            item {
-                EmptyState("🎉", "All caught up", "When a UPI, card or bank payment is logged from SMS, it waits here until you add tags.")
-            }
-        }
-        items(list, key = { it.id }) { txn -> TransactionCard(txn) { onOpen(txn.id) } }
-    }
-}
-
 // ---------- Add / edit ----------
 
 /** id == 0 adds a new (usually cash) entry; otherwise edits one, e.g. from the SMS notification. */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
+    val family by vm.family.collectAsStateWithLifecycle()
+    val user by vm.user.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val fam = family as? FamilyState.Active
+    val me = user?.uid ?: ""
+
     var original by remember { mutableStateOf<TransactionEntity?>(null) }
+    var duplicate by remember { mutableStateOf<TransactionEntity?>(null) }
+    var refundChoices by remember { mutableStateOf<List<TransactionEntity>>(emptyList()) }
     var initialized by rememberSaveable { mutableStateOf(id == 0L) }
     var amount by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf(TxnType.DEBIT) }
     var method by rememberSaveable { mutableStateOf(PayMethod.CASH) }
+    var category by rememberSaveable { mutableStateOf("") }
+    var suggested by rememberSaveable { mutableStateOf(false) }
     var tags by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
+    var timestamp by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
+    var repeat by rememberSaveable { mutableStateOf("") } // "" = does not repeat
+    var paidBy by rememberSaveable { mutableStateOf("") } // "" = me
+    var isPrivate by rememberSaveable { mutableStateOf(false) }
+    var refundOf by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var showDate by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
     val money = LocalMoneyColors.current
 
     LaunchedEffect(id) {
@@ -475,17 +704,33 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             return@LaunchedEffect
         }
         original = txn
+        duplicate = vm.possibleDuplicate(txn)
         if (!initialized) {
             amount = Money.toPlainRupees(txn.amountPaise)
             type = txn.type
             method = txn.method
-            tags = txn.tags
+            category = Categories.resolve(txn.category)
+            tags = CategoryStyle.tagsOf(txn).joinToString(", ")
             note = txn.note
+            timestamp = txn.timestamp
+            paidBy = txn.paidBy ?: ""
+            isPrivate = txn.visibility == Visibility.PRIVATE
+            refundOf = txn.refundOf ?: ""
+            if (category.isEmpty()) {
+                vm.suggestCategory(txn)?.let {
+                    category = Categories.resolve(it)
+                    suggested = true
+                }
+            }
             initialized = true
         }
     }
+    val isRefund = type == TxnType.CREDIT && category == Totals.REFUND
+    LaunchedEffect(isRefund) { if (isRefund && refundChoices.isEmpty()) refundChoices = vm.recentExpenses() }
 
-    val currentTags = tags.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+    val editable = original?.let { vm.canEdit(it) } ?: true
+    val canShare = fam != null && FamilyPermissions.canShareEntries(fam.me.role)
+    val canRepeat = editable && (original == null || original?.status == TxnStatus.PENDING_DETAILS) && !isRefund
 
     fun buildTxn(status: String?): TransactionEntity? {
         val paise = Money.parseToPaise(amount)
@@ -493,22 +738,28 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             error = "Enter an amount like 20 or 1250.50"
             return null
         }
-        val cleanTags = currentTags.distinctBy { it.lowercase() }.joinToString(", ")
+        val cleanTags = tags.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }.joinToString(", ")
         val base = original ?: TransactionEntity(
             userId = "",
             amountPaise = paise,
             type = type,
             method = method,
-            timestamp = System.currentTimeMillis(),
+            timestamp = timestamp,
             source = TxnSource.MANUAL,
         )
         return base.copy(
             amountPaise = paise,
             type = type,
             method = method,
+            timestamp = timestamp,
+            category = category,
             tags = cleanTags,
             note = note.trim(),
-            status = status ?: if (cleanTags.isEmpty()) TxnStatus.PENDING_DETAILS else TxnStatus.COMPLETE,
+            paidBy = paidBy.ifEmpty { null }?.takeIf { it != me },
+            visibility = if (isPrivate) Visibility.PRIVATE else Visibility.FAMILY,
+            refundOf = refundOf.ifEmpty { null }?.takeIf { isRefund },
+            status = status ?: if (category.isEmpty()) TxnStatus.PENDING_DETAILS else TxnStatus.COMPLETE,
         )
     }
 
@@ -518,13 +769,38 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             .imePadding()
             .verticalScroll(rememberScrollState()),
     ) {
-        ScreenTitle(if (id == 0L) "New entry" else "Payment details", onBack = onClose)
+        ScreenTitle(
+            when {
+                id == 0L -> "New entry"
+                !editable -> "Entry details"
+                else -> "Payment details"
+            },
+            onBack = onClose,
+        )
         if (id != 0L && original == null) {
             Text("Loading…", modifier = Modifier.padding(24.dp))
             return@Column
         }
 
-        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            if (!editable) {
+                Banner(
+                    Icons.Rounded.Lock, Palette.Sky, "View only",
+                    "Added by ${fam?.nameOf(original?.createdBy ?: original?.userId ?: "") ?: "another member"}. Only they can change or delete it.",
+                    "", {},
+                )
+            }
+
+            duplicate?.let { d ->
+                Banner(
+                    Icons.Rounded.ContentCopy, Palette.Amber, "Possible duplicate",
+                    "You already have ${Money.format(d.amountPaise)} on " +
+                        SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(d.timestamp)) +
+                        " (${CategoryStyle.methodLabel(d.method)}). If it's the same payment, mark this one \"Not an expense\".",
+                    "", {},
+                )
+            }
+
             // Expense / Income toggle
             Row(
                 Modifier
@@ -539,10 +815,17 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                     Box(
                         Modifier
                             .weight(1f)
+                            .height(44.dp)
                             .clip(CircleShape)
                             .background(if (selected) color.copy(alpha = 0.2f) else Color.Transparent)
-                            .clickable { type = value }
-                            .padding(vertical = 10.dp),
+                            .clickable(enabled = editable) {
+                                if (type != value) {
+                                    type = value
+                                    // Categories differ for income and expense.
+                                    if (category !in Categories.forType(value)) category = ""
+                                    suggested = false
+                                }
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(label, color = if (selected) color else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
@@ -550,7 +833,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                 }
             }
 
-            // Big amount
+            // Amount
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Amount", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -559,12 +842,12 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                     BasicTextField(
                         value = amount,
                         onValueChange = { amount = it.filter { c -> c.isDigit() || c == '.' || c == ',' }; error = null },
+                        enabled = editable,
                         singleLine = true,
                         textStyle = TextStyle(
                             fontSize = 48.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (type == TxnType.DEBIT) money.debit else money.credit,
-                            textAlign = TextAlign.Start,
                         ),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -584,13 +867,10 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             original?.takeIf { it.source == TxnSource.SMS }?.let { o ->
                 SoftCard(Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        EmojiTile("📩", Palette.Teal, size = 40.dp)
+                        IconTile(Icons.Rounded.Sms, Palette.Teal, size = 40.dp)
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Text(
-                                "Logged from SMS · " + SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(o.timestamp)),
-                                style = MaterialTheme.typography.titleSmall,
-                            )
+                            Text("Logged from a bank SMS", style = MaterialTheme.typography.titleSmall)
                             val details = listOfNotNull(
                                 o.counterparty?.let { "To/from $it" },
                                 o.accountLast4?.let { "A/c ••$it" },
@@ -604,90 +884,213 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                 }
             }
 
-            // Method
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Paid by", style = MaterialTheme.typography.titleSmall)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PayMethod.ALL.forEach { m ->
-                        Pill(
-                            text = TagStyle.methodEmoji(m) + "  " + TagStyle.methodLabel(m),
-                            selected = method == m,
-                            tint = Palette.Tangerine,
-                        ) { method = m }
+            // Category grid
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Category", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    if (suggested && category.isNotEmpty()) {
+                        Text("Suggested from last time", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                CategoryGrid(Categories.forType(type), selected = category) {
+                    if (editable) {
+                        category = if (category == it) "" else it
+                        suggested = false
                     }
                 }
             }
 
-            // Tags
+            // Refund: which purchase it belongs to
+            if (isRefund) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Refund for", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Linking it takes the refund off that purchase's category. Refunds never count as income.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconPill(null, "Not linked", refundOf.isEmpty(), Palette.Tangerine) { if (editable) refundOf = "" }
+                        refundChoices.forEach { e ->
+                            IconPill(
+                                CategoryStyle.lookFor(e).icon,
+                                "${CategoryStyle.categoryOf(e)} · ${Money.format(e.amountPaise)} · " +
+                                    SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(e.timestamp)),
+                                refundOf == e.uuid,
+                                Palette.Tangerine,
+                            ) { if (editable) refundOf = e.uuid }
+                        }
+                    }
+                }
+            }
+
+            // Date (the time is taken automatically: now, or when the bank SMS arrived)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Tags", style = MaterialTheme.typography.titleSmall)
-                OutlinedTextField(
-                    value = tags,
-                    onValueChange = { tags = it },
-                    placeholder = { Text("Type your own, separated by commas") },
-                    shape = MaterialTheme.shapes.medium,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TagStyle.QUICK_TAGS.forEach { tag ->
-                        val look = TagStyle.lookFor(tag)
-                        val selected = currentTags.any { it.equals(tag, ignoreCase = true) }
-                        Pill(text = look.emoji + " " + tag, selected = selected, tint = look.color) {
-                            tags = if (selected) {
-                                currentTags.filterNot { it.equals(tag, ignoreCase = true) }.joinToString(", ")
-                            } else {
-                                (currentTags + tag).joinToString(", ")
+                Text("Date", style = MaterialTheme.typography.titleSmall)
+                IconPill(Icons.Rounded.Event, SimpleDateFormat("EEE, d MMM yyyy", Locale.getDefault()).format(Date(timestamp)), false, Palette.Tangerine) {
+                    if (editable) showDate = true
+                }
+            }
+
+            // Who paid (family only)
+            if (fam != null && canShare && !isPrivate) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (type == TxnType.DEBIT) "Paid by" else "Received by", style = MaterialTheme.typography.titleSmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        fam.activeMembers.forEach { m ->
+                            val selected = (paidBy.ifEmpty { original?.payer ?: me }) == m.uid
+                            IconPill(Icons.Rounded.Person, if (m.uid == me) "Me" else m.displayName, selected, Palette.Tangerine) {
+                                if (editable) paidBy = m.uid
                             }
                         }
                     }
                 }
             }
 
+            // Payment method
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Payment method", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PayMethod.ALL.forEach { m ->
+                        IconPill(CategoryStyle.methodIcon(m), CategoryStyle.methodLabel(m), method == m, Palette.Tangerine) { if (editable) method = m }
+                    }
+                }
+            }
+
+            // Shared or private (family only)
+            if (fam != null && canShare) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Who can see it", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconPill(Icons.Rounded.Groups, "Family", !isPrivate, Palette.Tangerine) { if (editable) isPrivate = false }
+                        IconPill(Icons.Rounded.Lock, "Only me", isPrivate, Palette.Tangerine) { if (editable) isPrivate = true }
+                    }
+                }
+            }
+
+            // Repeat
+            if (canRepeat) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Repeats", style = MaterialTheme.typography.titleSmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconPill(null, "Never", repeat.isEmpty(), Palette.Tangerine) { repeat = "" }
+                        Frequency.ALL.forEach { f ->
+                            IconPill(Icons.Rounded.Repeat, Frequency.label(f), repeat == f, Palette.Tangerine) { repeat = f }
+                        }
+                    }
+                    if (repeat.isNotEmpty()) {
+                        Text(
+                            if (type == TxnType.DEBIT) "The next payment will appear under Pending > Bills & income with a reminder."
+                            else "The next one will appear as expected income under Pending > Bills & income.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            // Note (tags are no longer asked for; any old tags on an entry are kept as they are)
+            val fieldColors = OutlinedTextFieldDefaults.colors(
+                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            )
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
+                enabled = editable,
                 label = { Text("Note (optional)") },
                 shape = MaterialTheme.shapes.medium,
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
+                colors = fieldColors,
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            GradientButton(text = "Save", onClick = { buildTxn(null)?.let { vm.save(it, onClose) } })
+            if (editable) {
+                GradientButton(
+                    text = if (category.isEmpty()) "Save (category pending)" else "Save",
+                    busy = busy,
+                    onClick = {
+                        buildTxn(null)?.let { vm.save(it, repeat.takeIf { r -> r.isNotEmpty() && canRepeat }, onClose) }
+                    },
+                )
+            }
 
             original?.let { o ->
-                if (o.source == TxnSource.SMS) {
+                if (editable && o.source == TxnSource.SMS) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .height(52.dp)
                             .clip(CircleShape)
                             .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                            .clickable { buildTxn(TxnStatus.IGNORED)?.let { vm.save(it, onClose) } },
+                            .clickable(enabled = !busy) { buildTxn(TxnStatus.IGNORED)?.let { vm.save(it, null, onClose) } },
                         contentAlignment = Alignment.Center,
-                    ) { Text("Not an expense (self-transfer, ATM…)", fontWeight = FontWeight.SemiBold) }
+                    ) { Text("Not an expense (self-transfer, ATM, duplicate…)", fontWeight = FontWeight.SemiBold) }
                 }
-                TextButton(onClick = { confirmDelete = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                    Text("Delete entry", color = MaterialTheme.colorScheme.error)
+
+                val history = History.parse(o.history)
+                if (history.isNotEmpty()) {
+                    TextButton(onClick = { showHistory = !showHistory }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (showHistory) "Hide history" else "Show history (${history.size})")
+                    }
+                    if (showHistory) {
+                        SoftCard(Modifier.fillMaxWidth()) {
+                            history.reversed().forEach { h ->
+                                Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                                    Text(
+                                        "${h.byName} ${h.action}" + if (h.detail.isNotBlank()) ": ${h.detail}" else "",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    Text(
+                                        SimpleDateFormat("d MMM yyyy, h:mm a", Locale.getDefault()).format(Date(h.at)),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (editable) {
+                    TextButton(onClick = { confirmDelete = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        Text("Delete entry", color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
             Spacer(Modifier.height(32.dp))
         }
     }
 
+    if (showDate) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = localDayToUtcPicker(timestamp))
+        DatePickerDialog(
+            onDismissRequest = { showDate = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { picked ->
+                        // Keep the time of day, change the date.
+                        val time = Calendar.getInstance().apply { timeInMillis = timestamp }
+                        timestamp = Calendar.getInstance().apply {
+                            timeInMillis = utcPickerToLocalDay(picked)
+                            set(Calendar.HOUR_OF_DAY, time.get(Calendar.HOUR_OF_DAY))
+                            set(Calendar.MINUTE, time.get(Calendar.MINUTE))
+                        }.timeInMillis
+                    }
+                    showDate = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { showDate = false }) { Text("Cancel") } },
+        ) { DatePicker(state = state) }
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete this entry?") },
-            text = { Text("This can't be undone.") },
+            text = { Text("It moves to Recently deleted in Settings, where you can restore it for 30 days.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
@@ -699,16 +1102,64 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
     }
 }
 
+/** Grid of category tiles, 4 per row. */
 @Composable
-fun Pill(text: String, selected: Boolean, tint: Color, onClick: () -> Unit) {
-    Box(
+fun CategoryGrid(categories: List<String>, selected: String, onSelect: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        categories.chunked(4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { name ->
+                    val look = CategoryStyle.lookFor(name)
+                    val isSelected = name == selected
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(if (isSelected) look.color.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainer)
+                            .border(
+                                1.dp,
+                                if (isSelected) look.color else MaterialTheme.colorScheme.outlineVariant,
+                                MaterialTheme.shapes.medium,
+                            )
+                            .clickable { onSelect(name) }
+                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        IconTile(look.icon, look.color, size = 36.dp, circle = true)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            name,
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** Rounded pill with an optional leading icon. */
+@Composable
+fun IconPill(icon: ImageVector?, text: String, selected: Boolean, tint: Color, onClick: () -> Unit) {
+    Row(
         Modifier
+            .height(44.dp)
             .clip(CircleShape)
-            .background(if (selected) tint.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(if (selected) tint.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh)
             .border(1.dp, if (selected) tint else Color.Transparent, CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = if (selected) tint else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+        }
         Text(
             text,
             style = MaterialTheme.typography.labelLarge,

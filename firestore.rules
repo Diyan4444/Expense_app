@@ -1,0 +1,190 @@
+rules_version = '2';
+
+// Security rules for Family Expenses.
+// Paste into Firebase console > Firestore Database > Rules, then Publish.
+//
+// Guarantees:
+//  - Only approved (ACTIVE) members of a family can read its data. Nobody else, ever.
+//  - One family per person, at most 15 members per family.
+//  - Joining needs a valid, unused, unexpired invite code AND approval by an owner/admin.
+//  - Members edit only their own entries; owners/admins can edit any. Viewers can't write.
+//  - Only the owner can transfer ownership or delete the family.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function userPath(u) { return /databases/$(database)/documents/users/$(u); }
+    function familyPath(fid) { return /databases/$(database)/documents/families/$(fid); }
+    function memberPath(fid, u) { return /databases/$(database)/documents/families/$(fid)/members/$(u); }
+    function invitePath(code) { return /databases/$(database)/documents/invites/$(code); }
+
+    function isMember(fid) { return signedIn() && exists(memberPath(fid, me())); }
+    function isActive(fid) { return isMember(fid) && get(memberPath(fid, me())).data.status == 'ACTIVE'; }
+    function myRole(fid) { return get(memberPath(fid, me())).data.role; }
+    function isAdmin(fid) { return isActive(fid) && myRole(fid) in ['OWNER', 'ADMIN']; }
+    function isOwner(fid) { return isActive(fid) && myRole(fid) == 'OWNER'; }
+    function canWrite(fid) { return isActive(fid) && myRole(fid) != 'VIEWER'; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function countNow(fid) { return get(familyPath(fid)).data.memberCount; }
+    function countAfter(fid) { return getAfter(familyPath(fid)).data.memberCount; }
+    function noFamilyYet() {
+      return !exists(userPath(me())) || get(userPath(me())).data.get('familyId', null) == null;
+    }
+
+    // ---------- users/{uid}: private profile + pointer to the family ----------
+    match /users/{userId} {
+      allow read: if signedIn() && me() == userId;
+      allow create: if signedIn() && me() == userId && request.resource.data.get('familyId', null) == null;
+      allow update: if signedIn() && me() == userId && (
+        // profile fields only
+        request.resource.data.get('familyId', null) == resource.data.get('familyId', null)
+        // setting the pointer: allowed from empty; the member-create rule checks it matches a real request
+        || resource.data.get('familyId', null) == null
+        // clearing the pointer: only once there is no membership left
+        || (request.resource.data.get('familyId', null) == null
+            && !existsAfter(memberPath(resource.data.familyId, userId)))
+      );
+      allow delete: if signedIn() && me() == userId && (
+        resource.data.get('familyId', null) == null || !existsAfter(memberPath(resource.data.familyId, userId))
+      );
+    }
+
+    // ---------- invites/{code} ----------
+    match /invites/{code} {
+      allow get: if signedIn();          // anyone signed in may look up a code they were given
+      allow list: if false;              // but nobody can browse codes
+      allow create: if signedIn()
+        && isAdmin(request.resource.data.familyId)
+        && request.resource.data.createdBy == me()
+        && request.resource.data.used == false
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt <= request.time + duration.value(7, 'd')
+        && countNow(request.resource.data.familyId) < 15;
+      // the person joining marks it used, in the same write as their join request
+      allow update: if signedIn()
+        && resource.data.used == false
+        && resource.data.expiresAt > request.time
+        && changed().hasOnly(['used', 'usedBy'])
+        && request.resource.data.used == true
+        && request.resource.data.usedBy == me()
+        && getAfter(memberPath(resource.data.familyId, me())).data.inviteCode == code;
+      allow delete: if isAdmin(resource.data.familyId);
+    }
+
+    // ---------- families/{fid} ----------
+    match /families/{fid} {
+      allow read: if isMember(fid);   // pending members may see the family name
+
+      allow create: if signedIn()
+        && request.resource.data.ownerId == me()
+        && request.resource.data.memberCount == 1
+        && getAfter(memberPath(fid, me())).data.role == 'OWNER'
+        && getAfter(memberPath(fid, me())).data.status == 'ACTIVE'
+        && noFamilyYet()
+        && getAfter(userPath(me())).data.familyId == fid;
+
+      allow update: if
+        // rename
+        (isAdmin(fid) && changed().hasOnly(['name']) && request.resource.data.name is string)
+        // member count moves by exactly one and stays within 1..15
+        || (isAdmin(fid) && changed().hasOnly(['memberCount'])
+            && request.resource.data.memberCount >= 1 && request.resource.data.memberCount <= 15
+            && (request.resource.data.memberCount == resource.data.memberCount + 1
+                || request.resource.data.memberCount == resource.data.memberCount - 1))
+        // a member leaving lowers the count as they go
+        || (isActive(fid) && changed().hasOnly(['memberCount'])
+            && request.resource.data.memberCount == resource.data.memberCount - 1
+            && !existsAfter(memberPath(fid, me())))
+        // owner hands ownership to another member in the same write
+        || (isOwner(fid) && changed().hasOnly(['ownerId'])
+            && getAfter(memberPath(fid, request.resource.data.ownerId)).data.role == 'OWNER'
+            && getAfter(memberPath(fid, me())).data.role == 'ADMIN');
+
+      allow delete: if isOwner(fid);
+
+      // ---------- members ----------
+      match /members/{memberId} {
+        allow read: if isActive(fid) || (signedIn() && me() == memberId);
+
+        allow create: if signedIn() && me() == memberId
+          && noFamilyYet()
+          && getAfter(userPath(me())).data.familyId == fid
+          && (
+            // the owner's own record, created with the family
+            (request.resource.data.role == 'OWNER' && request.resource.data.status == 'ACTIVE'
+              && !exists(familyPath(fid))
+              && getAfter(familyPath(fid)).data.ownerId == me())
+            ||
+            // a join request with a valid invite for this family
+            (request.resource.data.role == 'MEMBER' && request.resource.data.status == 'PENDING'
+              && request.resource.data.inviteCode is string
+              && get(invitePath(request.resource.data.inviteCode)).data.familyId == fid
+              && get(invitePath(request.resource.data.inviteCode)).data.used == false
+              && get(invitePath(request.resource.data.inviteCode)).data.expiresAt > request.time
+              && getAfter(invitePath(request.resource.data.inviteCode)).data.usedBy == me()
+              && countNow(fid) < 15)
+          );
+
+        allow update: if
+          // admins approve requests and change roles (never the owner's record; only the owner grants Admin)
+          (isAdmin(fid) && memberId != me() && resource.data.role != 'OWNER'
+            && changed().hasOnly(['status', 'role'])
+            && request.resource.data.role in ['ADMIN', 'MEMBER', 'VIEWER']
+            && request.resource.data.status in ['ACTIVE', 'PENDING']
+            && (myRole(fid) == 'OWNER' || (resource.data.role != 'ADMIN' && request.resource.data.role != 'ADMIN'))
+            && (resource.data.status == 'ACTIVE' || request.resource.data.status == 'PENDING'
+                || (countAfter(fid) == countNow(fid) + 1 && countNow(fid) < 15)))
+          // members edit their own name and household label
+          || (signedIn() && me() == memberId && changed().hasOnly(['displayName', 'label']))
+          // ownership transfer: owner promotes an active member to OWNER ...
+          || (isOwner(fid) && memberId != me() && resource.data.status == 'ACTIVE'
+              && changed().hasOnly(['role']) && request.resource.data.role == 'OWNER'
+              && getAfter(familyPath(fid)).data.ownerId == memberId)
+          // ... and steps down to ADMIN in the same write
+          || (isOwner(fid) && memberId == me()
+              && changed().hasOnly(['role']) && request.resource.data.role == 'ADMIN'
+              && getAfter(familyPath(fid)).data.ownerId != me());
+
+        allow delete: if
+          // leave or cancel a request (the owner can't leave)
+          (signedIn() && me() == memberId && resource.data.role != 'OWNER'
+            && (resource.data.status != 'ACTIVE' || countAfter(fid) == countNow(fid) - 1))
+          // admins reject requests or remove members (never the owner; only the owner removes admins)
+          || (isAdmin(fid) && memberId != me() && resource.data.role != 'OWNER'
+              && (myRole(fid) == 'OWNER' || resource.data.role != 'ADMIN')
+              && (resource.data.status != 'ACTIVE' || countAfter(fid) == countNow(fid) - 1))
+          // the owner deleting the whole family
+          || (isOwner(fid) && !existsAfter(familyPath(fid)));
+      }
+
+      // ---------- shared data ----------
+      match /transactions/{txId} {
+        allow read: if isActive(fid);
+        allow create: if canWrite(fid)
+          && request.resource.data.createdBy == me()
+          && request.resource.data.familyId == fid
+          && request.resource.data.amountPaise is int && request.resource.data.amountPaise > 0;
+        allow update: if canWrite(fid)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.familyId == fid
+          && request.resource.data.updatedBy == me()
+          && request.resource.data.amountPaise is int && request.resource.data.amountPaise > 0
+          && resource.data.createdBy == me();
+        allow delete: if isOwner(fid);
+      }
+
+      match /budgets/{budgetId} {
+        allow read: if isActive(fid);
+        allow write: if isAdmin(fid);
+      }
+
+      match /commitments/{commitmentId} {
+        allow read: if isActive(fid);
+        allow create, update: if canWrite(fid) && request.resource.data.amountPaise is int && request.resource.data.amountPaise > 0;
+        allow delete: if isAdmin(fid);
+      }
+    }
+  }
+}

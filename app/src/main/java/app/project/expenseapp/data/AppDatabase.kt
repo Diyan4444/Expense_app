@@ -4,14 +4,82 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [TransactionEntity::class], version = 1, exportSchema = false)
+@Database(
+    entities = [TransactionEntity::class, BudgetEntity::class, CommitmentEntity::class],
+    version = 3,
+    exportSchema = false,
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun transactions(): TransactionDao
+    abstract fun budgets(): BudgetDao
+    abstract fun commitments(): CommitmentDao
 
     companion object {
         @Volatile
         private var instance: AppDatabase? = null
+
+        /**
+         * v1 -> v2: adds a category to every transaction (taken from its first tag, so nothing already
+         * tagged becomes "pending" again) and the budgets and commitments tables. Existing data is kept.
+         */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `category` TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    "UPDATE `transactions` SET `category` = TRIM(CASE WHEN INSTR(`tags`, ',') > 0 " +
+                        "THEN SUBSTR(`tags`, 1, INSTR(`tags`, ',') - 1) ELSE `tags` END)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `budgets` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`userId` TEXT NOT NULL, `category` TEXT NOT NULL, `limitPaise` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_budgets_userId_category` ON `budgets` (`userId`, `category`)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `commitments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`userId` TEXT NOT NULL, `title` TEXT NOT NULL, `category` TEXT NOT NULL, " +
+                        "`amountPaise` INTEGER NOT NULL, `method` TEXT NOT NULL, `frequency` TEXT NOT NULL, " +
+                        "`nextDue` INTEGER NOT NULL, `remainingCount` INTEGER, `lender` TEXT, " +
+                        "`active` INTEGER NOT NULL, `lastPaidAt` INTEGER)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_commitments_userId` ON `commitments` (`userId`)")
+            }
+        }
+
+        /**
+         * v2 -> v3: family sharing, soft delete, refunds, edit history and recurring income.
+         * Every existing row gets a random uuid; nothing is removed.
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val t = "ALTER TABLE `transactions` ADD COLUMN"
+                db.execSQL("$t `uuid` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("$t `familyId` TEXT")
+                db.execSQL("$t `createdBy` TEXT")
+                db.execSQL("$t `updatedBy` TEXT")
+                db.execSQL("$t `paidBy` TEXT")
+                db.execSQL("$t `visibility` TEXT NOT NULL DEFAULT 'FAMILY'")
+                db.execSQL("$t `updatedAt` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("$t `deletedAt` INTEGER")
+                db.execSQL("$t `refundOf` TEXT")
+                db.execSQL("$t `commitmentUuid` TEXT")
+                db.execSQL("$t `history` TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("UPDATE `transactions` SET `uuid` = LOWER(HEX(RANDOMBLOB(16))), `createdBy` = `userId`, `updatedAt` = `timestamp`")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_transactions_uuid` ON `transactions` (`uuid`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_familyId_timestamp` ON `transactions` (`familyId`, `timestamp`)")
+
+                val c = "ALTER TABLE `commitments` ADD COLUMN"
+                db.execSQL("$c `uuid` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("$c `type` TEXT NOT NULL DEFAULT 'DEBIT'")
+                db.execSQL("$c `updatedAt` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE `commitments` SET `uuid` = LOWER(HEX(RANDOMBLOB(16)))")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_commitments_uuid` ON `commitments` (`uuid`)")
+            }
+        }
 
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
@@ -19,7 +87,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "expenses.db",
-                ).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
             }
     }
 }

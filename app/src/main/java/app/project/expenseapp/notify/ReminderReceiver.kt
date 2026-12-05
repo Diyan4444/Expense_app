@@ -18,9 +18,14 @@ class ReminderReceiver : BroadcastReceiver() {
             try {
                 if (ReminderScheduler.isEnabled(appContext)) {
                     val repo = TransactionRepository(appContext)
-                    Notifications.showReminder(appContext, repo.pendingCount(repo.currentUserId()))
-                    if (hour in ReminderScheduler.REMINDER_HOURS) ReminderScheduler.schedule(appContext, hour)
+                    val me = repo.currentUserId()
+                    // Bills, EMIs and expected income due by the end of tomorrow (or overdue).
+                    val twoDays = System.currentTimeMillis() + 2L * 24 * 60 * 60 * 1000
+                    val dueSoon = repo.dueBefore(repo.planningOwner(me), twoDays).map { it.title }
+                    Notifications.showReminder(appContext, repo.pendingCount(me), dueSoon)
+                    repo.purgeOldDeleted()
                 }
+                if (hour in ReminderScheduler.REMINDER_HOURS) ReminderScheduler.schedule(appContext, hour)
             } finally {
                 pending.finish()
             }

@@ -3,11 +3,23 @@ package app.project.expenseapp.ui
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -24,6 +37,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import app.project.expenseapp.ui.theme.Palette
 import kotlinx.coroutines.flow.StateFlow
 
 /** Signed out -> sign-in; password account not verified -> verify email; otherwise the app. */
@@ -41,6 +55,10 @@ fun AppRoot(vm: MainViewModel, openTxnId: StateFlow<Long?>, onOpenHandled: () ->
     }
 }
 
+private const val BUDGETS = "budgets"
+private const val FAMILY = "family"
+private const val DELETED = "deleted"
+
 @Composable
 private fun MainShell(vm: MainViewModel, openTxnId: StateFlow<Long?>, onOpenHandled: () -> Unit) {
     val nav = rememberNavController()
@@ -51,6 +69,16 @@ private fun MainShell(vm: MainViewModel, openTxnId: StateFlow<Long?>, onOpenHand
     val resumeTick = rememberResumeTick()
     val setupMissing = remember(resumeTick) { !Permissions.hasSms(context) || !Permissions.hasNotifications(context) }
     val showBar = BottomTab.entries.any { it.route == route }
+    val snackbar = remember { SnackbarHostState() }
+    val message by vm.message.collectAsStateWithLifecycle()
+
+    LaunchedEffect(message) {
+        message?.let { m ->
+            vm.consumeMessage()
+            val result = snackbar.showSnackbar(m.text, actionLabel = m.actionLabel, withDismissAction = m.actionLabel != null)
+            if (result == SnackbarResult.ActionPerformed) m.action?.invoke()
+        }
+    }
 
     // Tapping an "add details" notification opens that transaction.
     val openId by openTxnId.collectAsStateWithLifecycle()
@@ -75,12 +103,37 @@ private fun MainShell(vm: MainViewModel, openTxnId: StateFlow<Long?>, onOpenHand
                     setupMissing = setupMissing,
                     onOpen = { nav.navigate("edit/$it") },
                     onSetup = { nav.switchTab(BottomTab.SETTINGS.route) },
-                    onPending = { nav.switchTab(BottomTab.PENDING.route) },
+                    onPending = {
+                        vm.pendingTab.value = 0
+                        nav.switchTab(BottomTab.PENDING.route)
+                    },
+                    onBills = {
+                        vm.pendingTab.value = 1
+                        nav.switchTab(BottomTab.PENDING.route)
+                    },
+                    onBudgets = { nav.navigate(BUDGETS) },
+                    onInsights = { nav.switchTab(BottomTab.INSIGHTS.route) },
                 )
             }
             composable(BottomTab.INSIGHTS.route) { InsightsScreen(vm) }
             composable(BottomTab.PENDING.route) { PendingScreen(vm) { nav.navigate("edit/$it") } }
-            composable(BottomTab.SETTINGS.route) { SettingsScreen(vm) }
+            composable(BottomTab.SETTINGS.route) {
+                SettingsScreen(
+                    vm,
+                    onBudgets = { nav.navigate(BUDGETS) },
+                    onFamily = { nav.navigate(FAMILY) },
+                    onDeleted = { nav.navigate(DELETED) },
+                )
+            }
+            composable(FAMILY) {
+                Box(Modifier.navigationBarsPadding()) { FamilyScreen(vm) { nav.popBackStack() } }
+            }
+            composable(DELETED) {
+                Box(Modifier.navigationBarsPadding()) { RecentlyDeletedScreen(vm) { nav.popBackStack() } }
+            }
+            composable(BUDGETS) {
+                Box(Modifier.navigationBarsPadding()) { BudgetsScreen(vm) { nav.popBackStack() } }
+            }
             composable(
                 route = "edit/{id}",
                 arguments = listOf(navArgument("id") { type = NavType.LongType }),
@@ -89,6 +142,14 @@ private fun MainShell(vm: MainViewModel, openTxnId: StateFlow<Long?>, onOpenHand
                 Box(Modifier.navigationBarsPadding()) { EditTransactionScreen(vm, id) { nav.popBackStack() } }
             }
         }
+
+        SnackbarHost(
+            snackbar,
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = if (showBar) 96.dp else 16.dp),
+        )
 
         if (showBar) {
             Box(Modifier.align(Alignment.BottomCenter)) {
@@ -108,5 +169,23 @@ private fun NavHostController.switchTab(route: String) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
+    }
+}
+
+/** Shown instead of the app while the app lock is on and not yet unlocked. */
+@Composable
+fun LockScreen(onUnlock: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        IconTile(Icons.Rounded.Lock, Palette.Tangerine, size = 80.dp, circle = true)
+        Spacer(Modifier.height(20.dp))
+        Text("Family Expenses is locked", style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(8.dp))
+        Text("Unlock with your fingerprint, face or phone PIN.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(28.dp))
+        GradientButton("Unlock", onClick = onUnlock, modifier = Modifier.fillMaxWidth())
     }
 }

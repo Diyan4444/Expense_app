@@ -22,6 +22,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MarkEmailUnread
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -240,7 +242,7 @@ fun VerifyEmailScreen(vm: MainViewModel, email: String) {
             Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
             verticalArrangement = Arrangement.Center,
         ) {
-            EmojiTile("✉️", Palette.Tangerine, size = 72.dp)
+            IconTile(Icons.Rounded.MarkEmailUnread, Palette.Tangerine, size = 72.dp)
             Spacer(Modifier.height(24.dp))
             Text("Check your inbox", style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(8.dp))
