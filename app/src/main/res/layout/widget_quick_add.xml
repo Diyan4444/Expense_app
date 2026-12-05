@@ -1,45 +1,66 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Home-screen widget: tap to open quick add. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+  Wide quick-add widget. The pill keeps its own height and is centred in whatever cell size the
+  launcher gives (Samsung, Xiaomi/HyperOS, Pixel... all use different cell sizes), so it never
+  stretches into a tall block. Text is one line and shortens with "…" instead of overflowing.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_background"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingStart="16dp"
-    android:paddingEnd="16dp">
-
-    <TextView
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:background="@drawable/widget_plus_background"
-        android:gravity="center"
-        android:text="+"
-        android:textColor="#1E0E02"
-        android:textSize="24sp"
-        android:textStyle="bold" />
+    android:padding="4dp">
 
     <LinearLayout
-        android:layout_width="0dp"
+        android:id="@+id/widget_pill"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:layout_gravity="center"
+        android:background="@drawable/widget_background"
+        android:gravity="center_vertical"
+        android:minHeight="52dp"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="6dp">
 
         <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/widget_title"
-            android:textColor="#FFFFFF"
-            android:textSize="16sp"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/widget_plus_background"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:text="+"
+            android:textColor="#1E0E02"
+            android:textSize="24dp"
             android:textStyle="bold" />
 
-        <TextView
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="@string/widget_hint"
-            android:textColor="#CCFFFFFF"
-            android:textSize="12sp" />
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/widget_title"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/widget_hint"
+                android:textColor="#B3FFFFFF"
+                android:textSize="12sp" />
+        </LinearLayout>
     </LinearLayout>
-</LinearLayout>
+</FrameLayout>

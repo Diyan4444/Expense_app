@@ -1,5 +1,6 @@
 package app.project.expenseapp.ui
 
+import androidx.compose.foundation.layout.heightIn
 import android.app.Activity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -201,7 +202,7 @@ private fun GoogleButton(enabled: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .heightIn(min = 54.dp)
             .clip(CircleShape)
             .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainer)

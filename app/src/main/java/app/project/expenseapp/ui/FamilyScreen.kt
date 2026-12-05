@@ -202,7 +202,7 @@ private fun ActiveFamily(vm: MainViewModel, f: FamilyState.Active, busy: Boolean
             ) {
                 val ink = Color(0xFF1E0E02)
                 Text("Household spending this month", color = ink.copy(alpha = 0.75f), style = MaterialTheme.typography.labelLarge)
-                Text(Money.format(householdTotal), color = ink, style = MaterialTheme.typography.displaySmall)
+                FitText(Money.format(householdTotal), MaterialTheme.typography.displaySmall, ink)
                 Text(
                     "Each entry counted once, whoever paid.",
                     color = ink.copy(alpha = 0.75f),

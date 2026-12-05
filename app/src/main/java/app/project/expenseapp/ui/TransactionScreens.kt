@@ -1,5 +1,9 @@
 package app.project.expenseapp.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -191,7 +195,9 @@ fun TransactionCard(txn: TransactionEntity, payerName: String? = null, onClick: 
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(48.dp),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.widthIn(min = 48.dp),
         )
         Spacer(Modifier.width(10.dp))
         Row(
@@ -222,6 +228,8 @@ fun TransactionCard(txn: TransactionEntity, payerName: String? = null, onClick: 
                 color = if (txn.type == TxnType.DEBIT) money.debit else money.credit,
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }
@@ -320,7 +328,7 @@ fun HomeScreen(
                     color = ink.copy(alpha = 0.75f),
                     style = MaterialTheme.typography.labelLarge,
                 )
-                Text(Money.format(spent), color = ink, style = MaterialTheme.typography.displaySmall)
+                FitText(Money.format(spent), MaterialTheme.typography.displaySmall, ink)
                 if (overall != null) {
                     Spacer(Modifier.height(10.dp))
                     Box(
@@ -494,8 +502,8 @@ private fun HeroStat(label: String, value: String, modifier: Modifier) {
 internal fun DayChip(top: String, bottom: String, selected: Boolean, dot: Boolean, icon: ImageVector?, onClick: () -> Unit) {
     Column(
         Modifier
-            .width(56.dp)
-            .height(76.dp)
+            .widthIn(min = 56.dp)
+            .heightIn(min = 76.dp)
             .clip(MaterialTheme.shapes.large)
             .then(
                 if (selected) Modifier.background(HeroBrush)
@@ -575,7 +583,7 @@ fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = 
     Row(
         modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .heightIn(min = 52.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(start = 16.dp, end = 4.dp),
@@ -591,7 +599,7 @@ fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = 
                 value = query,
                 onValueChange = onChange,
                 singleLine = true,
-                textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -796,7 +804,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                     Box(
                         Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .heightIn(min = 44.dp)
                             .clip(CircleShape)
                             .background(if (selected) color.copy(alpha = 0.2f) else Color.Transparent)
                             .clickable(enabled = editable) {
@@ -817,28 +825,33 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             // Amount
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Amount", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("₹", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Shrinks as digits are added so ₹1,00,00,000 still fits a narrow phone.
+                val amountStyle = MaterialTheme.typography.displayMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = MaterialTheme.typography.displayMedium.fontSize * when {
+                        amount.length <= 6 -> 1f
+                        amount.length <= 9 -> 0.8f
+                        else -> 0.65f
+                    },
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth(0.85f)) {
+                    Text("₹", style = amountStyle.copy(fontSize = amountStyle.fontSize * 0.8f), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(4.dp))
                     BasicTextField(
                         value = amount,
                         onValueChange = { amount = it.filter { c -> c.isDigit() || c == '.' || c == ',' }; error = null },
                         enabled = editable,
                         singleLine = true,
-                        textStyle = TextStyle(
-                            fontSize = 48.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (type == TxnType.DEBIT) money.debit else money.credit,
-                        ),
+                        textStyle = amountStyle.copy(color = if (type == TxnType.DEBIT) money.debit else money.credit),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         decorationBox = { inner ->
                             Box {
-                                if (amount.isEmpty()) Text("0", fontSize = 48.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.outline)
+                                if (amount.isEmpty()) Text("0", style = amountStyle, color = MaterialTheme.colorScheme.outline)
                                 inner()
                             }
                         },
-                        modifier = Modifier.width(220.dp),
+                        modifier = Modifier.weight(1f),
                     )
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -1023,7 +1036,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
+                            .heightIn(min = 52.dp)
                             .clip(CircleShape)
                             .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
                             .clickable(enabled = !busy) { buildTxn(TxnStatus.IGNORED)?.let { vm.save(it, null, onClose) } },
@@ -1108,8 +1121,12 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
 /** Grid of category tiles, 4 per row. */
 @Composable
 fun CategoryGrid(categories: List<String>, selected: String, onSelect: (String) -> Unit) {
+    BoxWithConstraints {
+    // Each tile needs about 80dp, more when the phone's font size is bigger.
+    val tile = 80.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val columns = (maxWidth / tile).toInt().coerceIn(3, 5)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        categories.chunked(4).forEach { row ->
+        categories.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { name ->
                     val look = CategoryStyle.lookFor(name)
@@ -1140,9 +1157,10 @@ fun CategoryGrid(categories: List<String>, selected: String, onSelect: (String) 
                         )
                     }
                 }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+    }
     }
 }
 
@@ -1151,7 +1169,7 @@ fun CategoryGrid(categories: List<String>, selected: String, onSelect: (String) 
 fun IconPill(icon: ImageVector?, text: String, selected: Boolean, tint: Color, onClick: () -> Unit) {
     Row(
         Modifier
-            .height(44.dp)
+            .heightIn(min = 44.dp)
             .clip(CircleShape)
             .background(if (selected) tint.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh)
             .border(1.dp, if (selected) tint else Color.Transparent, CircleShape)

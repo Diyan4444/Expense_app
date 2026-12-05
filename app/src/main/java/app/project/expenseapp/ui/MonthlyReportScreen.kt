@@ -185,7 +185,7 @@ private fun TotalPage(r: ReportData, monthName: String, isCurrent: Boolean) {
             return@StoryCard
         }
         Text("Spent", color = Ink.copy(alpha = 0.7f), style = MaterialTheme.typography.titleMedium)
-        Text(Money.format(r.spent), color = Ink, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
+        FitText(Money.format(r.spent), MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Bold), Ink)
         r.changePercent?.let { change ->
             Spacer(Modifier.height(6.dp))
             Text(

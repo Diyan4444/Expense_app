@@ -1,6 +1,9 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Window theme only; the UI itself is themed by Compose (ui/theme/Theme.kt). -->
-    <style name="Theme.ExpenseApp" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.ExpenseApp" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- Xiaomi/Redmi (and some others) can force-darken apps and wreck the colours; the app has its own dark mode. -->
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+    </style>
 
     <!-- Quick add: a see-through window so the box floats over whatever was on screen. -->
     <style name="Theme.QuickAdd" parent="android:Theme.Material.Light.NoActionBar">
@@ -8,5 +11,7 @@
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">true</item>
         <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
+        <!-- Xiaomi/Redmi (and some others) can force-darken apps and wreck the colours; the app has its own dark mode. -->
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
     </style>
 </resources>

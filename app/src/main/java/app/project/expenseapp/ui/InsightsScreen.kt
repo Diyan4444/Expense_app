@@ -1,5 +1,7 @@
 package app.project.expenseapp.ui
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -181,12 +183,18 @@ fun InsightsScreen(vm: MainViewModel, onReport: () -> Unit) {
             // Donut + total
             item {
                 Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Donut(slices, Modifier.size(240.dp)) {
+                    // Scales with the screen: 62% of the width, never bigger than 260dp.
+                    Donut(slices, Modifier.fillMaxWidth(0.62f).widthIn(max = 260.dp).aspectRatio(1f)) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             slices.firstOrNull()?.let {
                                 Icon(it.look.icon, contentDescription = null, tint = it.look.color, modifier = Modifier.size(28.dp))
                             }
-                            Text(Money.format(spent), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            FitText(
+                                Money.format(spent),
+                                MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                MaterialTheme.colorScheme.onSurface,
+                                Modifier.padding(horizontal = 28.dp),
+                            )
                             Text("spent", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -276,7 +284,8 @@ fun InsightsScreen(vm: MainViewModel, onReport: () -> Unit) {
                                     "${(share * 100).toInt()}%",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.width(36.dp),
+                                    maxLines = 1,
+                                    modifier = Modifier.widthIn(min = 36.dp),
                                 )
                             }
                         }

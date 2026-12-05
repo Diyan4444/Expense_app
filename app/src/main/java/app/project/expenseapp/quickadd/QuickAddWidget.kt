@@ -5,21 +5,55 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.util.SizeF
 import android.widget.RemoteViews
 import app.project.expenseapp.R
 
-/** Home-screen widget: one tap opens the quick-add box. */
+/**
+ * Home-screen widget: one tap opens the quick-add box.
+ * It picks its layout from the size the launcher actually gives it (in dp), so it looks right on
+ * Samsung, Xiaomi/Redmi, Pixel and others: a round + when narrow, the + with text when wider.
+ */
 class QuickAddWidget : AppWidgetProvider() {
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        ids.forEach { update(context, manager, it) }
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
+        update(context, manager, id)
+    }
+
+    private fun update(context: Context, manager: AppWidgetManager, id: Int) {
+        val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Android 12+: the launcher switches between these by itself as the widget is resized.
+            RemoteViews(
+                mapOf(
+                    SizeF(40f, 40f) to layout(context, R.layout.widget_quick_add_small),
+                    SizeF(WIDE_FROM_DP, 40f) to layout(context, R.layout.widget_quick_add),
+                ),
+            )
+        } else {
+            val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, WIDE_FROM_DP.toInt())
+            layout(context, if (width >= WIDE_FROM_DP) R.layout.widget_quick_add else R.layout.widget_quick_add_small)
+        }
+        manager.updateAppWidget(id, views)
+    }
+
+    private fun layout(context: Context, layoutId: Int): RemoteViews {
         val open = PendingIntent.getActivity(
             context,
             0,
             Intent(context, QuickAddActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val views = RemoteViews(context.packageName, R.layout.widget_quick_add).apply {
-            setOnClickPendingIntent(R.id.widget_root, open)
-        }
-        ids.forEach { manager.updateAppWidget(it, views) }
+        return RemoteViews(context.packageName, layoutId).apply { setOnClickPendingIntent(R.id.widget_root, open) }
+    }
+
+    private companion object {
+        /** Below this width (dp) only the round + button fits. */
+        const val WIDE_FROM_DP = 140f
     }
 }

@@ -1,5 +1,6 @@
 package app.project.expenseapp.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -234,7 +235,7 @@ private fun BillAction(label: String, onClick: () -> Unit) {
 private fun SegmentButton(label: String, count: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier
-            .height(44.dp)
+            .heightIn(min = 44.dp)
             .clip(CircleShape)
             .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
             .clickable(onClick = onClick),

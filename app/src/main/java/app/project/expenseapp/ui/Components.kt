@@ -1,5 +1,15 @@
 package app.project.expenseapp.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -246,13 +256,30 @@ fun StatBox(label: String, value: String, valueColor: Color, modifier: Modifier 
     }
 }
 
+/**
+ * One line of large text (money totals) that shrinks to fit the width instead of wrapping or
+ * being cut off, whatever the phone's screen width and font size.
+ */
+@Composable
+fun FitText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    val max = style.fontSize
+    BasicText(
+        text = text,
+        modifier = modifier,
+        style = style.copy(color = color),
+        maxLines = 1,
+        softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = (max.value * 0.5f).sp, maxFontSize = max, stepSize = 1.sp),
+    )
+}
+
 /** Full-width pill button with the warm gradient. */
 @Composable
 fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false) {
     Box(
         modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .heightIn(min = 54.dp)
             .clip(CircleShape)
             .background(if (enabled) HeroBrush else SolidColor(MaterialTheme.colorScheme.surfaceContainerHighest))
             .clickable(enabled = enabled && !busy, onClick = onClick),
@@ -262,8 +289,9 @@ fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
             if (busy) "Please wait…" else text,
             color = if (enabled) Color(0xFF1E0E02) else MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = FontWeight.Bold,
-            fontSize = 16.sp,
+            style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
         )
     }
 }
@@ -279,13 +307,15 @@ enum class BottomTab(val route: String, val label: String) {
 
 @Composable
 fun AppBottomBar(current: String?, pendingCount: Int, onTab: (BottomTab) -> Unit, onAdd: () -> Unit) {
+    val density = LocalDensity.current
+    var barHeight by remember { mutableStateOf(0.dp) }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainer,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             tonalElevation = 0.dp,
             shadowElevation = 12.dp,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().onSizeChanged { barHeight = with(density) { it.height.toDp() } },
         ) {
             Row(
                 Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
@@ -299,11 +329,10 @@ fun AppBottomBar(current: String?, pendingCount: Int, onTab: (BottomTab) -> Unit
                 BarItem(BottomTab.SETTINGS, Icons.Rounded.Settings, current, 0, onTab)
             }
         }
+        // Sits on the bar's top edge, measured, so it lines up on every phone.
         Box(
             Modifier
-                .navigationBarsPadding()
-                .padding(bottom = 30.dp)
-                .offset(y = (-6).dp)
+                .padding(bottom = (barHeight - 36.dp).coerceAtLeast(0.dp))
                 .shadow(16.dp, CircleShape, spotColor = Palette.Tangerine)
                 .size(62.dp)
                 .clip(CircleShape)
@@ -334,6 +363,6 @@ private fun BarItem(tab: BottomTab, icon: ImageVector, current: String?, badge: 
         } else {
             Icon(icon, contentDescription = tab.label, tint = color)
         }
-        Text(tab.label, style = MaterialTheme.typography.labelMedium, color = color, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+        Text(tab.label, style = MaterialTheme.typography.labelMedium, color = color, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false)
     }
 }
