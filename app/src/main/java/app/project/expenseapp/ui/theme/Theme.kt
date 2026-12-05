@@ -160,14 +160,19 @@ fun isAppInDarkTheme(): Boolean {
 
 /** No dynamic (wallpaper) colours on purpose: they often produce a blue/purple scheme. */
 @Composable
-fun ExpenseTheme(dark: Boolean = isAppInDarkTheme(), content: @Composable () -> Unit) {
+/** [fullScreen] = false for floating windows (quick add) that must not paint the whole screen. */
+fun ExpenseTheme(dark: Boolean = isAppInDarkTheme(), fullScreen: Boolean = true, content: @Composable () -> Unit) {
     val money = if (dark) MoneyColors(Palette.Coral, Palette.Mint) else MoneyColors(Palette.CoralDeep, Palette.MintDeep)
     val colors = if (dark) DarkColors else LightColors
     CompositionLocalProvider(LocalMoneyColors provides money, LocalIsDark provides dark) {
         MaterialTheme(colorScheme = colors, shapes = AppShapes, typography = AppTypography) {
             // Default text/icon colour for the whole app: light on dark, dark on light.
             // Without this, text outside a Surface/Scaffold falls back to black.
-            Surface(modifier = Modifier.fillMaxSize(), color = colors.background, contentColor = colors.onBackground) {
+            Surface(
+                modifier = if (fullScreen) Modifier.fillMaxSize() else Modifier,
+                color = if (fullScreen) colors.background else Color.Transparent,
+                contentColor = colors.onBackground,
+            ) {
                 content()
             }
         }

@@ -14,7 +14,7 @@ class BackupFormatException(message: String) : Exception(message)
 
 object BackupFormat {
     const val APP = "family-expenses"
-    const val VERSION = 3
+    const val VERSION = 4
     private val SUPPORTED = 2..VERSION
 
     fun encode(data: BackupData, exportedAt: Long): String = JSONObject()
@@ -67,7 +67,7 @@ object BackupFormat {
         .put("dedupeKey", dedupeKey ?: JSONObject.NULL).put("visibility", visibility)
         .put("paidBy", paidBy ?: JSONObject.NULL).put("refundOf", refundOf ?: JSONObject.NULL)
         .put("commitmentUuid", commitmentUuid ?: JSONObject.NULL).put("updatedAt", updatedAt)
-        .put("deletedAt", deletedAt ?: JSONObject.NULL).put("history", history)
+        .put("deletedAt", deletedAt ?: JSONObject.NULL).put("history", history).put("spread", spread)
 
     private fun JSONObject.toTransaction(owner: String): TransactionEntity {
         val amount = getLong("amountPaise")
@@ -98,6 +98,7 @@ object BackupFormat {
             refundOf = str("refundOf"),
             commitmentUuid = str("commitmentUuid"),
             history = optString("history", "[]"),
+            spread = optString("spread", ""),
         )
     }
 
@@ -105,7 +106,7 @@ object BackupFormat {
         .put("uuid", uuid).put("title", title).put("category", category).put("amountPaise", amountPaise).put("method", method)
         .put("frequency", frequency).put("nextDue", nextDue).put("type", type)
         .put("remainingCount", remainingCount ?: JSONObject.NULL).put("lender", lender ?: JSONObject.NULL)
-        .put("active", active).put("lastPaidAt", lastPaidAt ?: JSONObject.NULL)
+        .put("active", active).put("lastPaidAt", lastPaidAt ?: JSONObject.NULL).put("subscription", subscription)
 
     private fun JSONObject.toCommitment(owner: String) = CommitmentEntity(
         userId = owner,
@@ -121,5 +122,6 @@ object BackupFormat {
         lastPaidAt = long("lastPaidAt"),
         uuid = str("uuid") ?: newUuid(),
         type = optString("type", TxnType.DEBIT),
+        subscription = optBoolean("subscription", false),
     )
 }

@@ -49,6 +49,9 @@ data class CommitmentEntity(
     /** DEBIT = payment to make, CREDIT = income expected. */
     val type: String = TxnType.DEBIT,
     val updatedAt: Long = 0,
+    // ---------- v4 ----------
+    /** A subscription (OTT, music, apps...): listed in the reminder every 2 weeks so forgotten ones get cancelled. */
+    val subscription: Boolean = false,
 )
 
 @Dao

@@ -45,8 +45,20 @@ object Categories {
         "trip" to "Travel", "flight" to "Travel", "hotel" to "Travel",
         "gift" to "Gifts",
         "salon" to "Personal care", "haircut" to "Personal care",
+        "chai" to "Food & Dining", "tea" to "Food & Dining", "coffee" to "Food & Dining", "breakfast" to "Food & Dining",
+        "milk" to "Groceries", "doodh" to "Groceries", "bread" to "Groceries", "eggs" to "Groceries",
+        "rickshaw" to "Transport", "rapido" to "Transport", "fuel" to "Fuel",
+        "rent" to "Rent", "wifi bill" to "Bills & Utilities", "ott" to "Entertainment",
         "office" to "Salary",
     )
+
+    /** The known category [raw] means (by name or synonym), or null if it isn't one. */
+    fun find(raw: String): String? {
+        val text = raw.trim()
+        if (text.isEmpty()) return null
+        (EXPENSE + INCOME).firstOrNull { it.equals(text, ignoreCase = true) }?.let { return it }
+        return synonyms[text.lowercase()]
+    }
 
     /** Canonical name for [raw], or [raw] trimmed if it is a custom category. Empty stays empty. */
     fun resolve(raw: String): String {

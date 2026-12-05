@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.project.expenseapp.data.TransactionEntity
 import app.project.expenseapp.data.TxnType
 import app.project.expenseapp.data.Totals
+import app.project.expenseapp.data.Spread
 import app.project.expenseapp.family.FamilyState
 import app.project.expenseapp.ui.theme.LocalMoneyColors
 import app.project.expenseapp.ui.theme.Palette
@@ -74,12 +76,11 @@ private fun monthRange(offset: Int): Pair<Long, Long> {
     return start to cal.timeInMillis
 }
 
-private fun inRange(t: TransactionEntity, range: Pair<Long, Long>) = t.timestamp >= range.first && t.timestamp < range.second
 
 private data class MonthTotals(val label: String, val spent: Long, val income: Long)
 
 @Composable
-fun InsightsScreen(vm: MainViewModel) {
+fun InsightsScreen(vm: MainViewModel, onReport: () -> Unit) {
     val list by vm.shownTransactions.collectAsStateWithLifecycle()
     val family by vm.family.collectAsStateWithLifecycle()
     val scope by vm.scope.collectAsStateWithLifecycle()
@@ -91,13 +92,13 @@ fun InsightsScreen(vm: MainViewModel) {
     val money = LocalMoneyColors.current
 
     val range = remember(monthOffset) { monthRange(monthOffset) }
-    val monthTxns = remember(list, range) { list.filter { inRange(it, range) } }
+    val monthTxns = remember(list, range) { Spread.forMonth(list, range.first) }
     val spent = Totals.spent(monthTxns)
     val received = Totals.income(monthTxns)
     val unlinkedRefunds = Totals.unlinkedRefunds(monthTxns)
     val previousSpent = remember(list, monthOffset) {
         val prev = monthRange(monthOffset + 1)
-        Totals.spent(list.filter { inRange(it, prev) })
+        Totals.spent(Spread.forMonth(list, prev.first))
     }
     val expected = if (monthOffset == 0) Totals.expectedIncome(bills, range.second) else 0L
     val byMember = remember(monthTxns, names) {
@@ -121,7 +122,7 @@ fun InsightsScreen(vm: MainViewModel) {
     val months = remember(list, monthOffset) {
         (5 downTo 0).map { back ->
             val r = monthRange(monthOffset + back)
-            val inMonth = list.filter { inRange(it, r) }
+            val inMonth = Spread.forMonth(list, r.first)
             MonthTotals(
                 SimpleDateFormat("MMM", Locale.getDefault()).format(Date(r.first)),
                     Totals.spent(inMonth),
@@ -159,6 +160,13 @@ fun InsightsScreen(vm: MainViewModel) {
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next month")
                 }
             }
+        }
+
+        item {
+            Banner(
+                Icons.Rounded.AutoGraph, Palette.Pink, "Monthly report",
+                "Your month as story cards: who spent the most, top categories, subscriptions.", "Open", onReport,
+            )
         }
 
         if (monthTxns.isEmpty()) {

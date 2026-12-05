@@ -82,6 +82,13 @@ interface TransactionDao {
     )
     suspend fun lastCategoryFor(me: String, counterparty: String, excludeId: Long): String?
 
+    /** Categories of the last finished entries for this person/shop, newest first (for merchant memory). */
+    @Query(
+        "SELECT category FROM transactions WHERE userId = :me AND counterparty = :counterparty AND type = :type " +
+            "AND category != '' AND status = 'COMPLETE' AND deletedAt IS NULL ORDER BY timestamp DESC LIMIT 2",
+    )
+    suspend fun recentCategoriesFor(me: String, counterparty: String, type: String): List<String>
+
     /** Same amount and direction within a time window: candidates for "possible duplicate". */
     @Query(
         "SELECT * FROM transactions WHERE userId = :me AND deletedAt IS NULL AND status != 'IGNORED' " +

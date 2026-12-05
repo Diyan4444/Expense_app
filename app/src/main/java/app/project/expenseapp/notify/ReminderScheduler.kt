@@ -7,7 +7,10 @@ import android.content.Intent
 import android.os.Build
 import java.util.Calendar
 
-/** Daily reminders at 3 pm and 9 pm (phone's local time). */
+/**
+ * Alarms at 3 pm and 9 pm (phone's local time). They always run: the daily "log your spends"
+ * reminder can be switched off, but the monthly report and the subscription reminder still use them.
+ */
 object ReminderScheduler {
     val REMINDER_HOURS = listOf(15, 21)
     const val EXTRA_HOUR = "hour"
@@ -20,7 +23,7 @@ object ReminderScheduler {
 
     fun setEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, enabled).apply()
-        if (enabled) scheduleAll(context) else cancelAll(context)
+        scheduleAll(context)
     }
 
     /** True when Android lets this app ring exactly on time; otherwise reminders may be up to 10 minutes late. */
@@ -29,7 +32,6 @@ object ReminderScheduler {
             context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
     fun scheduleAll(context: Context) {
-        if (!isEnabled(context)) return
         REMINDER_HOURS.forEach { schedule(context, it) }
     }
 

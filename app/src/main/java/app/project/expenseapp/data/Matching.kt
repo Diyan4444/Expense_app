@@ -14,6 +14,24 @@ object Matching {
     const val DUPLICATE_WINDOW_DAYS = 3
 
     /**
+     * Categories where one merchant always means the same thing (Wi-Fi, OTT, insurer, lender, landlord).
+     * Shops like Swiggy or Amazon are left out on purpose: the same merchant can be food one day and
+     * groceries the next.
+     */
+    val REMEMBERED_CATEGORIES = setOf("Bills & Utilities", "Entertainment", "Insurance", "EMI & Loans", "Rent")
+
+    /**
+     * Category to fill in automatically for a new payment to a merchant, given that merchant's last
+     * categories (newest first): only when the last two were the same and it's a fixed-purpose category.
+     */
+    fun rememberedCategory(recent: List<String>): String? {
+        if (recent.size < 2) return null
+        val a = Categories.resolve(recent[0])
+        val b = Categories.resolve(recent[1])
+        return a.takeIf { it == b && it in REMEMBERED_CATEGORIES }
+    }
+
+    /**
      * The bill (or recurring income) this payment most likely settles: same direction and exact
      * amount, due within the window. The closest due date wins.
      */

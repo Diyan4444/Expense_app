@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -267,6 +268,7 @@ private fun BillSheet(
     var nextDue by remember { mutableLongStateOf(existing?.nextDue ?: System.currentTimeMillis()) }
     var remaining by remember { mutableStateOf(existing?.remainingCount?.toString() ?: "") }
     var lender by remember { mutableStateOf(existing?.lender ?: "") }
+    var subscription by remember { mutableStateOf(existing?.subscription ?: false) }
     var error by remember { mutableStateOf<String?>(null) }
     var showDate by remember { mutableStateOf(false) }
 
@@ -312,7 +314,24 @@ private fun BillSheet(
                 shape = MaterialTheme.shapes.medium, colors = fieldColors, modifier = Modifier.fillMaxWidth(),
             )
             Text("Category", style = MaterialTheme.typography.titleSmall)
-            CategoryGrid(billCategories, selected = category) { category = it }
+            CategoryGrid(billCategories, selected = category) {
+                category = it
+                if (existing == null && it == "Entertainment") subscription = true
+            }
+
+            if (type == TxnType.DEBIT) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Subscription", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Netflix, Spotify, apps... Every 2 weeks you get one reminder listing what's still running, so nothing renews unnoticed.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = subscription, onCheckedChange = { subscription = it })
+                }
+            }
 
             Text("How often", style = MaterialTheme.typography.titleSmall)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -363,6 +382,7 @@ private fun BillSheet(
                                 nextDue = nextDue,
                                 remainingCount = remaining.toIntOrNull()?.takeIf { it > 0 },
                                 lender = lender.trim().ifEmpty { null },
+                                subscription = subscription && type == TxnType.DEBIT,
                             ),
                     )
                 }

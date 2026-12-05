@@ -94,6 +94,9 @@ data class TransactionEntity(
     val commitmentUuid: String? = null,
     /** JSON list of changes: who did what and when. See [History]. */
     val history: String = "[]",
+    // ---------- v4 ----------
+    /** "" = counted on its date. [Spread.YEARLY] = a yearly payment counted as 1/12 in every month of its year. */
+    val spread: String = "",
 )
 
 /** Family member who paid (or received) this entry. Kept outside the class so Room ignores it. */

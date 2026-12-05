@@ -7,35 +7,54 @@ import android.os.SystemClock
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.project.expenseapp.notify.Notifications
 import app.project.expenseapp.security.AppLock
 import app.project.expenseapp.ui.AppRoot
+import app.project.expenseapp.ui.LoadingScene
 import app.project.expenseapp.ui.LockScreen
 import app.project.expenseapp.ui.MainViewModel
 import app.project.expenseapp.ui.theme.ExpenseTheme
 import app.project.expenseapp.ui.theme.ThemeSettings
 import app.project.expenseapp.ui.theme.isAppInDarkTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 /** FragmentActivity (a ComponentActivity) because the fingerprint prompt needs it. */
 class MainActivity : FragmentActivity() {
 
-    /** Transaction to open, set when the app is launched from an "add details" notification. */
-    private val openTxnId = MutableStateFlow<Long?>(null)
+    /** Screen to open ("edit/12", "report", "bills"), set when the app is launched from a notification or quick add. */
+    private val openRoute = MutableStateFlow<String?>(null)
     private val locked = MutableStateFlow(false)
+
+    /** The branded loading scene, shown once per app start. */
+    private val intro = MutableStateFlow(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeSettings.load(this)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) readOpenRequest(intent)
+        if (!introShownThisProcess) {
+            introShownThisProcess = true
+            intro.value = true
+            lifecycleScope.launch {
+                delay(INTRO_MS)
+                intro.value = false
+            }
+        }
         setContent {
-            val dark = isAppInDarkTheme()
+            val showIntro by intro.collectAsStateWithLifecycle()
+            val dark = isAppInDarkTheme() || showIntro
             // Status-bar icons follow the app's theme choice, not only the phone's.
             LaunchedEffect(dark) {
                 val style = if (dark) {
@@ -47,14 +66,21 @@ class MainActivity : FragmentActivity() {
             }
             val isLocked by locked.collectAsStateWithLifecycle()
             ExpenseTheme(dark = dark) {
-                if (isLocked) {
-                    LaunchedEffect(Unit) { unlock() }
-                    LockScreen(onUnlock = ::unlock)
-                } else {
-                    val vm: MainViewModel = viewModel()
-                    AppRoot(vm, openTxnId) { openTxnId.value = null }
+                Crossfade(targetState = showIntro, animationSpec = tween(450), label = "intro") { introVisible ->
+                    if (introVisible) LoadingScene() else MainContent(isLocked)
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun MainContent(isLocked: Boolean) {
+        if (isLocked) {
+            LaunchedEffect(Unit) { unlock() }
+            LockScreen(onUnlock = ::unlock)
+        } else {
+            val vm: MainViewModel = viewModel()
+            AppRoot(vm, openRoute) { openRoute.value = null }
         }
     }
 
@@ -92,15 +118,21 @@ class MainActivity : FragmentActivity() {
 
     private fun readOpenRequest(intent: Intent?) {
         val id = intent?.getLongExtra(Notifications.EXTRA_OPEN_TXN_ID, 0L) ?: 0L
-        if (id > 0) {
-            openTxnId.value = id
-            intent?.removeExtra(Notifications.EXTRA_OPEN_TXN_ID)
+        val screen = intent?.getStringExtra(Notifications.EXTRA_OPEN_SCREEN)
+        when {
+            id > 0 -> openRoute.value = "edit/$id"
+            screen == Notifications.SCREEN_REPORT -> openRoute.value = "report"
+            screen == Notifications.SCREEN_BILLS -> openRoute.value = "bills"
         }
+        intent?.removeExtra(Notifications.EXTRA_OPEN_TXN_ID)
+        intent?.removeExtra(Notifications.EXTRA_OPEN_SCREEN)
     }
 
     private companion object {
         // Kept for the whole process so rotating the screen doesn't ask again.
         var unlockedThisProcess = false
+        var introShownThisProcess = false
+        const val INTRO_MS = 1600L
         var lastStoppedAt: Long? = null
     }
 }

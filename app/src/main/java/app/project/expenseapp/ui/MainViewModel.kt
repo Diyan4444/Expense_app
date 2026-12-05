@@ -21,7 +21,6 @@ import app.project.expenseapp.family.FamilyPrefs
 import app.project.expenseapp.family.FamilyRepository
 import app.project.expenseapp.family.FamilyState
 import app.project.expenseapp.family.FamilySync
-import app.project.expenseapp.notify.BudgetAlerts
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -305,7 +304,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun save(txn: TransactionEntity, repeat: String? = null, onDone: () -> Unit) {
         val uid = uid() ?: return
         guarded {
-            val saved = repo.save(txn, uid, myName())
+            repo.save(txn, uid, myName())
             if (repeat != null) {
                 repo.saveCommitment(
                     CommitmentEntity(
@@ -319,11 +318,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         lender = txn.counterparty,
                         lastPaidAt = txn.timestamp,
                         type = txn.type,
+                        subscription = txn.type == TxnType.DEBIT && app.project.expenseapp.data.Categories.resolve(txn.category) == "Entertainment",
                     ),
                 )
                 say(if (txn.type == TxnType.DEBIT) "Saved. Next payment added under Bills." else "Saved. Next one added under Expected income.")
             }
-            if (saved.type == TxnType.DEBIT) BudgetAlerts.check(getApplication<Application>(), uid)
             onDone()
         }
     }
@@ -380,7 +379,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 repo.markPaid(c, uid, myName(), System.currentTimeMillis())
                 say(if (c.type == TxnType.DEBIT) "${c.title} marked as paid" else "${c.title} marked as received")
-                if (c.type == TxnType.DEBIT) BudgetAlerts.check(getApplication<Application>(), uid)
             } catch (e: AlreadyPaidException) {
                 say("${c.title} was already marked for this date.")
             }

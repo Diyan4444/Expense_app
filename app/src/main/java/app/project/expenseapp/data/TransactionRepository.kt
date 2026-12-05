@@ -19,6 +19,8 @@ data class SmsLogResult(
     val matchedBill: CommitmentEntity?,
     /** An existing entry that looks like the same payment, if any. */
     val possibleDuplicate: TransactionEntity?,
+    /** Category filled in because this merchant always had it (see [Matching.rememberedCategory]). */
+    val rememberedCategory: String? = null,
 )
 
 /**
@@ -179,6 +181,7 @@ class TransactionRepository(context: Context) {
         )
 
         var matched: CommitmentEntity? = null
+        var remembered: String? = null
         val saved = db.withTransaction {
             if (!isRefund) {
                 matched = Matching.billFor(parsed.amountPaise, parsed.type, timestamp, commitmentDao.activeWithAmount(owner, parsed.type, parsed.amountPaise))
@@ -191,6 +194,18 @@ class TransactionRepository(context: Context) {
                     commitmentUuid = bill.uuid,
                     history = History.append(base.history, HistoryEntry(now, me, "Bank SMS", History.MATCHED, bill.title)),
                 )
+            }
+            // Same Wi-Fi provider / OTT / insurer as the last two times: fill the category in.
+            val merchant = parsed.counterparty?.takeIf { it.isNotBlank() }
+            if (matched == null && !isRefund && merchant != null) {
+                remembered = Matching.rememberedCategory(dao.recentCategoriesFor(me, merchant, parsed.type))
+                remembered?.let { cat ->
+                    base = base.copy(
+                        category = cat,
+                        status = TxnStatus.COMPLETE,
+                        history = History.append(base.history, HistoryEntry(now, me, "Bank SMS", History.EDITED, "category $cat (same as last time)")),
+                    )
+                }
             }
             val id = dao.insert(base)
             if (id <= 0) return@withTransaction null
@@ -205,7 +220,7 @@ class TransactionRepository(context: Context) {
             FamilySync.pushTransaction(appContext, saved)
         }
         val duplicate = if (bill == null) possibleDuplicateOf(me, saved) else null
-        return SmsLogResult(saved, bill, duplicate)
+        return SmsLogResult(saved, bill, duplicate, remembered)
     }
 
     // ---------- Budgets ----------

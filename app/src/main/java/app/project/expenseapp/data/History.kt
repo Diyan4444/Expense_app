@@ -53,6 +53,7 @@ object History {
         if (before.tags != after.tags) parts += "tags"
         if (before.note != after.note) parts += "note"
         if (before.visibility != after.visibility) parts += if (after.visibility == Visibility.PRIVATE) "made private" else "shared with family"
+        if (before.spread != after.spread) parts += if (after.spread == Spread.YEARLY) "spread over the year" else "counted on its date"
         if (before.status != after.status && after.status == TxnStatus.IGNORED) parts += "marked not an expense"
         return parts.joinToString(", ").ifEmpty { "no changes" }
     }

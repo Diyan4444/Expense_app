@@ -61,7 +61,7 @@ fun BudgetsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val fam = family as? FamilyState.Active
     val canEdit = fam == null || FamilyPermissions.canManageBudgets(fam.me.role)
     val monthStart = remember { BudgetMath.monthStart() }
-    val usage = remember(list, budgets) { BudgetMath.usage(budgets, list.filter { it.timestamp >= monthStart }) }
+    val usage = remember(list, budgets) { BudgetMath.usage(budgets, app.project.expenseapp.data.Spread.forMonth(list, monthStart)) }
     val overall = usage.firstOrNull { it.budget.category.isEmpty() }
     val perCategory = usage.filter { it.budget.category.isNotEmpty() }
 

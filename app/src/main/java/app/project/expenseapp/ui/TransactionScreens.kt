@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Groups
@@ -50,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -88,6 +90,8 @@ import app.project.expenseapp.data.TxnSource
 import app.project.expenseapp.data.TxnStatus
 import app.project.expenseapp.data.TxnType
 import app.project.expenseapp.data.Totals
+import app.project.expenseapp.data.Spread
+import app.project.expenseapp.data.MonthlyReport
 import app.project.expenseapp.data.payer
 import app.project.expenseapp.family.FamilyState
 import app.project.expenseapp.ui.theme.LocalMoneyColors
@@ -128,7 +132,7 @@ internal fun localDayToUtcPicker(localMillis: Long): Long {
     }.timeInMillis
 }
 
-private fun dayHeader(dayStart: Long): String {
+internal fun dayHeader(dayStart: Long): String {
     val today = startOfDay(System.currentTimeMillis())
     return when (dayStart) {
         today -> "Today"
@@ -166,6 +170,11 @@ fun TransactionCard(txn: TransactionEntity, payerName: String? = null, onClick: 
     val subtitle = buildString {
         if (payerName != null) append(payerName).append(" · ")
         append(CategoryStyle.methodLabel(txn.method))
+        if (Spread.isYearly(txn)) {
+            append(" · Yearly, ").append(Money.format(Spread.monthly(txn.amountPaise))).append("/month · paid ")
+            append(SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(txn.timestamp)))
+            return@buildString
+        }
         val extra = listOfNotNull(
             CategoryStyle.tagsOf(txn).takeIf { it.isNotEmpty() }?.joinToString(", "),
             txn.counterparty?.takeIf { !pending },
@@ -231,6 +240,8 @@ fun HomeScreen(
     onBills: () -> Unit,
     onBudgets: () -> Unit,
     onInsights: () -> Unit,
+    onAllTransactions: () -> Unit,
+    onReport: () -> Unit,
 ) {
     val list by vm.shownTransactions.collectAsStateWithLifecycle()
     val budgetList by vm.budgetTransactions.collectAsStateWithLifecycle()
@@ -245,17 +256,14 @@ fun HomeScreen(
     val showPayer = inFamily && scope == Scope.FAMILY
     val money = LocalMoneyColors.current
 
-    var query by rememberSaveable { mutableStateOf("") }
-    var selectedDay by rememberSaveable { mutableLongStateOf(0L) } // 0 = all days
-    var showCalendar by remember { mutableStateOf(false) }
-
     val monthStart = remember { startOfMonth(System.currentTimeMillis()) }
-    val thisMonth = remember(list) { list.filter { it.timestamp >= monthStart } }
+    // Yearly payments count as 1/12 in every month of their year.
+    val thisMonth = remember(list) { Spread.forMonth(list, monthStart) }
     val spent = Totals.spent(thisMonth)
     val received = Totals.income(thisMonth)
     val nextMonth = remember { BudgetMath.nextMonthStart() }
     val expectedIncome = remember(bills) { Totals.expectedIncome(bills, nextMonth) }
-    val usage = remember(budgets, budgetList) { BudgetMath.usage(budgets, budgetList.filter { it.timestamp >= monthStart }) }
+    val usage = remember(budgets, budgetList) { BudgetMath.usage(budgets, Spread.forMonth(budgetList, monthStart)) }
     val overall = usage.firstOrNull { it.budget.category.isEmpty() }
 
     val topCategories = remember(thisMonth) {
@@ -269,14 +277,9 @@ fun HomeScreen(
         bills.filter { it.nextDue < weekAhead }.take(3)
     }
 
-    val today = remember { startOfDay(System.currentTimeMillis()) }
-    val recentDays = remember { (13 downTo 0).map { startOfDay(today - it * DAY_MS + DAY_MS / 2) } }
-    val daysWithEntries = remember(list) { list.map { startOfDay(it.timestamp) }.toSet() }
-
-    val filtered = remember(list, query, selectedDay) {
-        list.filter { (selectedDay == 0L || startOfDay(it.timestamp) == selectedDay) && CategoryStyle.matches(it, query) }
-    }
-    val grouped = remember(filtered) { filtered.groupBy { startOfDay(it.timestamp) } }
+    val recent = remember(list) { list.take(HOME_RECENT) }
+    val grouped = remember(recent) { recent.groupBy { startOfDay(it.timestamp) } }
+    val lastReport = remember { MonthlyReport.lastFinishedMonthStart(System.currentTimeMillis()) }
 
     val firstName = (user?.displayName?.takeIf { it.isNotBlank() } ?: user?.email?.substringBefore('@') ?: "there")
         .substringBefore(' ').replaceFirstChar { it.uppercase() }
@@ -413,90 +416,64 @@ fun HomeScreen(
             }
         }
 
-        item { SectionHeader("Transactions") }
-
-        // Day strip with calendar
         item {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item {
-                    DayChip(top = "All", bottom = "", selected = selectedDay == 0L, dot = false, icon = null) { selectedDay = 0L }
-                }
-                item {
-                    val custom = selectedDay != 0L && selectedDay !in recentDays
-                    DayChip(
-                        top = if (custom) SimpleDateFormat("MMM", Locale.getDefault()).format(Date(selectedDay)) else "Pick",
-                        bottom = if (custom) SimpleDateFormat("d", Locale.getDefault()).format(Date(selectedDay)) else "",
-                        selected = custom,
-                        dot = false,
-                        icon = if (custom) null else Icons.Rounded.CalendarMonth,
-                    ) { showCalendar = true }
-                }
-                items(recentDays.reversed()) { day ->
-                    DayChip(
-                        top = if (day == today) "Today" else SimpleDateFormat("EEE", Locale.getDefault()).format(Date(day)).take(3),
-                        bottom = SimpleDateFormat("d", Locale.getDefault()).format(Date(day)),
-                        selected = selectedDay == day,
-                        dot = day in daysWithEntries,
-                        icon = null,
-                    ) { selectedDay = if (selectedDay == day) 0L else day }
-                }
-            }
+            Banner(
+                Icons.Rounded.AutoGraph, Palette.Pink,
+                SimpleDateFormat("MMMM", Locale.getDefault()).format(Date(lastReport)) + " report",
+                "Who spent the most, top categories and how the month went.", "Open", onReport,
+            )
         }
 
-        item {
-            SearchField(query, onChange = { query = it }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
-        }
+        item { SectionHeader("Recent transactions", if (list.isNotEmpty()) "See all" else null, onAllTransactions) }
 
-        if (filtered.isEmpty()) {
+        if (list.isEmpty()) {
             item {
                 EmptyState(
-                    icon = if (list.isEmpty()) Icons.Rounded.Notifications else Icons.Rounded.Search,
-                    title = if (list.isEmpty()) "Nothing logged yet" else "No matches",
-                    text = if (list.isEmpty()) {
-                        "Tap + for cash spends. UPI, card and bank payments show up here by themselves."
-                    } else {
-                        "Try another word: a category (\"petrol\" finds Fuel), a name or an amount."
-                    },
+                    icon = Icons.Rounded.Notifications,
+                    title = "Nothing logged yet",
+                    text = "Tap + for cash spends. UPI, card and bank payments show up here by themselves.",
                 )
             }
         }
 
-        grouped.forEach { (day, entries) ->
-            item(key = "h$day") {
-                val daySpent = entries.filter { it.type == TxnType.DEBIT }.sumOf { it.amountPaise }
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(dayHeader(day), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    if (daySpent > 0) {
-                        Text("-" + Money.format(daySpent), style = MaterialTheme.typography.labelLarge, color = money.debit)
-                    }
+        transactionGroups(grouped, showPayer, names, onOpen)
+
+        if (list.size > HOME_RECENT) {
+            item {
+                TextButton(onClick = onAllTransactions, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Text("See all ${list.size} transactions")
                 }
-            }
-            items(entries, key = { it.id }) { txn ->
-                TransactionCard(txn, payerName = if (showPayer) names[txn.payer] ?: "Member" else null) { onOpen(txn.id) }
             }
         }
     }
+}
 
-    if (showCalendar) {
-        val state = rememberDatePickerState(
-            initialSelectedDateMillis = localDayToUtcPicker(if (selectedDay != 0L) selectedDay else today),
-        )
-        DatePickerDialog(
-            onDismissRequest = { showCalendar = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { selectedDay = utcPickerToLocalDay(it) }
-                    showCalendar = false
-                }) { Text("Show") }
-            },
-            dismissButton = { TextButton(onClick = { showCalendar = false }) { Text("Cancel") } },
-        ) { DatePicker(state = state) }
+private const val HOME_RECENT = 10
+
+/** Day headers with that day's spending, then the entries. Shared by Home and All transactions. */
+internal fun androidx.compose.foundation.lazy.LazyListScope.transactionGroups(
+    grouped: Map<Long, List<TransactionEntity>>,
+    showPayer: Boolean,
+    names: Map<String, String>,
+    onOpen: (Long) -> Unit,
+) {
+    grouped.forEach { (day, entries) ->
+        item(key = "h$day") {
+            val money = LocalMoneyColors.current
+            val daySpent = entries.filter { it.type == TxnType.DEBIT }.sumOf { it.amountPaise }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(dayHeader(day), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                if (daySpent > 0) {
+                    Text("-" + Money.format(daySpent), style = MaterialTheme.typography.labelLarge, color = money.debit)
+                }
+            }
+        }
+        items(entries, key = { it.id }) { txn ->
+            TransactionCard(txn, payerName = if (showPayer) names[txn.payer] ?: "Member" else null) { onOpen(txn.id) }
+        }
     }
 }
 
@@ -514,7 +491,7 @@ private fun HeroStat(label: String, value: String, modifier: Modifier) {
 }
 
 @Composable
-private fun DayChip(top: String, bottom: String, selected: Boolean, dot: Boolean, icon: ImageVector?, onClick: () -> Unit) {
+internal fun DayChip(top: String, bottom: String, selected: Boolean, dot: Boolean, icon: ImageVector?, onClick: () -> Unit) {
     Column(
         Modifier
             .width(56.dp)
@@ -570,6 +547,7 @@ fun BillRow(bill: CommitmentEntity, onClick: () -> Unit, trailing: @Composable (
                 buildString {
                     append(due)
                     append(" · ").append(Frequency.label(bill.frequency))
+                    if (bill.subscription) append(" · Subscription")
                     bill.remainingCount?.let { append(" · ").append(it).append(" left") }
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -690,6 +668,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
     var paidBy by rememberSaveable { mutableStateOf("") } // "" = me
     var isPrivate by rememberSaveable { mutableStateOf(false) }
     var refundOf by rememberSaveable { mutableStateOf("") }
+    var yearly by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var showDate by remember { mutableStateOf(false) }
@@ -716,6 +695,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             paidBy = txn.paidBy ?: ""
             isPrivate = txn.visibility == Visibility.PRIVATE
             refundOf = txn.refundOf ?: ""
+            yearly = Spread.isYearly(txn)
             if (category.isEmpty()) {
                 vm.suggestCategory(txn)?.let {
                     category = Categories.resolve(it)
@@ -759,6 +739,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             paidBy = paidBy.ifEmpty { null }?.takeIf { it != me },
             visibility = if (isPrivate) Visibility.PRIVATE else Visibility.FAMILY,
             refundOf = refundOf.ifEmpty { null }?.takeIf { isRefund },
+            spread = if (yearly && type == TxnType.DEBIT) Spread.YEARLY else Spread.NONE,
             status = status ?: if (category.isEmpty()) TxnStatus.PENDING_DETAILS else TxnStatus.COMPLETE,
         )
     }
@@ -929,6 +910,28 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                 Text("Date", style = MaterialTheme.typography.titleSmall)
                 IconPill(Icons.Rounded.Event, SimpleDateFormat("EEE, d MMM yyyy", Locale.getDefault()).format(Date(timestamp)), false, Palette.Tangerine) {
                     if (editable) showDate = true
+                }
+            }
+
+            // Yearly payment: counted as 1/12 in every month of its year
+            if (type == TxnType.DEBIT) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Yearly payment", style = MaterialTheme.typography.titleSmall)
+                        val year = SimpleDateFormat("yyyy", Locale.getDefault()).format(Date(timestamp))
+                        val perMonth = Money.parseToPaise(amount)?.let { Spread.monthly(it) }
+                        Text(
+                            if (yearly && perMonth != null) {
+                                "Counted as ${Money.format(perMonth)} in every month, Jan to Dec $year"
+                            } else {
+                                "For insurance, yearly fees and similar: split equally across Jan to Dec $year"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(checked = yearly, onCheckedChange = { if (editable) yearly = it }, enabled = editable)
                 }
             }
 

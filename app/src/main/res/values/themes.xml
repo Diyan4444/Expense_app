@@ -1,4 +1,12 @@
 <resources>
     <!-- Window theme only; the UI itself is themed by Compose (ui/theme/Theme.kt). -->
     <style name="Theme.ExpenseApp" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- Quick add: a see-through window so the box floats over whatever was on screen. -->
+    <style name="Theme.QuickAdd" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
+    </style>
 </resources>

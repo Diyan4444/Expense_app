@@ -3,12 +3,18 @@ package app.project.expenseapp.notify
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import app.project.expenseapp.data.MonthlyReport
 import app.project.expenseapp.data.TransactionRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
+/**
+ * Runs at 3 pm and 9 pm. Shows the daily reminder (if switched on), and when due:
+ *  - the monthly report, from the 1st (if the phone was off on the 1st, on the next run);
+ *  - the subscription reminder, every 14 days while any subscription is active.
+ */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val hour = intent.getIntExtra(ReminderScheduler.EXTRA_HOUR, -1)
@@ -16,19 +22,43 @@ class ReminderReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
+                val repo = TransactionRepository(appContext)
+                val me = repo.currentUserId()
+                val owner = repo.planningOwner(me)
+                val now = System.currentTimeMillis()
+
                 if (ReminderScheduler.isEnabled(appContext)) {
-                    val repo = TransactionRepository(appContext)
-                    val me = repo.currentUserId()
                     // Bills, EMIs and expected income due by the end of tomorrow (or overdue).
-                    val twoDays = System.currentTimeMillis() + 2L * 24 * 60 * 60 * 1000
-                    val dueSoon = repo.dueBefore(repo.planningOwner(me), twoDays).map { it.title }
+                    val twoDays = now + 2L * 24 * 60 * 60 * 1000
+                    val dueSoon = repo.dueBefore(owner, twoDays).map { it.title }
                     Notifications.showReminder(appContext, repo.pendingCount(me), dueSoon)
-                    repo.purgeOldDeleted()
                 }
+
+                val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val reportMonth = MonthlyReport.lastFinishedMonthStart(now)
+                if (prefs.getLong(KEY_REPORT_MONTH, 0L) < reportMonth) {
+                    Notifications.showReport(appContext, reportMonth)
+                    prefs.edit().putLong(KEY_REPORT_MONTH, reportMonth).apply()
+                }
+
+                val subscriptions = repo.listCommitments(owner).filter { it.active && it.subscription }
+                if (subscriptions.isNotEmpty() && now - prefs.getLong(KEY_SUBS_AT, 0L) >= SUBSCRIPTION_EVERY_MS) {
+                    Notifications.showSubscriptions(appContext, subscriptions)
+                    prefs.edit().putLong(KEY_SUBS_AT, now).apply()
+                }
+
+                repo.purgeOldDeleted()
                 if (hour in ReminderScheduler.REMINDER_HOURS) ReminderScheduler.schedule(appContext, hour)
             } finally {
                 pending.finish()
             }
         }
+    }
+
+    private companion object {
+        const val PREFS = "settings"
+        const val KEY_REPORT_MONTH = "report_announced_month"
+        const val KEY_SUBS_AT = "subscriptions_reminded_at"
+        const val SUBSCRIPTION_EVERY_MS = 14L * 24 * 60 * 60 * 1000
     }
 }

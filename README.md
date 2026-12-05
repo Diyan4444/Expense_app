@@ -13,17 +13,31 @@ Everything runs on free tiers: Firebase Auth and Firestore on the Spark plan, no
   received them. The SMS text itself is never saved or uploaded.
 - A notification after each auto-logged payment opens that entry. It also says when the payment settled a
   bill, looks like a duplicate of something typed in by hand, or looks like a refund.
-- Manual entry for cash, with categories, tags, "paid by" (any family member) and "only me" privacy.
+- Manual entry for cash, with categories, "paid by" (any family member) and "only me" privacy.
+- **Quick add** from a home-screen widget or a notification-shade tile: type "200 petrol" or
+  "50 chai cash" and it's saved with amount, category and method filled in (cash unless you write upi,
+  card or bank).
+- **Merchant memory**: when the same Wi-Fi provider, OTT app, insurer, lender or landlord got the same
+  category the last two times, the next bank SMS from them is filled in automatically instead of waiting
+  in Pending. Shops like Swiggy or Amazon are never auto-filled.
+- **Yearly payments** (insurance, annual fees): switch on "Yearly payment" and the amount is counted as
+  1/12 in every month, January to December of that year. The entry still shows the date it was paid.
+- **All transactions** screen: everything, newest first, 20 per page, with search and a day filter.
 - Refunds reduce spending (and the original category if linked) instead of counting as income.
 - Delete goes to **Recently deleted** for 30 days, with Undo.
 - Edit history on every entry: who changed what, and when.
 
 **Planning**
-- Monthly budgets (overall and per category) with alerts at 80% and 100%.
+- Monthly budgets (overall and per category). No pop-up alerts: how each budget did is shown on Home,
+  on the Budgets screen and in the monthly report.
 - Bills, EMIs, insurance and recurring income (salary, rent received). Marking one paid logs it once,
   even on a double tap, and reuses a matching SMS entry if one already arrived.
 - Reminders at 3 pm and 9 pm.
+- **Subscriptions**: mark a bill as a subscription (Netflix, Spotify, apps). Every 2 weeks one
+  notification lists what's still running and what it costs a month, so nothing renews unnoticed.
 - Insights: by category, by family member, month comparison.
+- **Monthly report** on the 1st, as swipeable cards: total and change vs last month, who spent the
+  most, top categories, biggest spend and busiest day, budgets, running subscriptions.
 
 **Family**
 - One family per person, up to 15 members.
@@ -67,6 +81,7 @@ Unit tests (run on the computer, right-click `app/src/test` > Run tests):
 - `SmsParserTest`: the SMS reader against sample bank messages. If a real bank SMS is missed or read
   wrongly, add it as a test case and fix `SmsParser.kt`.
 - `MoneyLogicTest`: totals, refunds, budgets, recurring dates, bill matching and duplicate detection.
+- `NewFeaturesTest`: yearly spreading, quick add, merchant memory, the monthly report and paging.
 - `FamilyAndBackupTest`: role permissions (these mirror `firestore.rules`), backup validation, edit history.
 
 Device test (needs a phone or emulator, `app/src/androidTest`):

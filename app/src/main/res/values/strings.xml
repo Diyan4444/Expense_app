@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">Family Expenses</string>
+    <string name="widget_title">Quick add</string>
+    <string name="widget_hint">200 petrol · 50 chai cash</string>
+    <string name="widget_description">Add a cash spend in one tap</string>
+    <string name="tile_label">Quick add</string>
 </resources>

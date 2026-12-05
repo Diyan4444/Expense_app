@@ -6,7 +6,6 @@ import android.content.Intent
 import android.provider.Telephony
 import android.util.Log
 import app.project.expenseapp.data.TransactionRepository
-import app.project.expenseapp.notify.BudgetAlerts
 import app.project.expenseapp.notify.Notifications
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,10 +35,7 @@ class SmsReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 val result = TransactionRepository(appContext).logFromSms(sender, body, timestamp, parsed)
-                if (result != null) {
-                    Notifications.showAutoLogged(appContext, result)
-                    BudgetAlerts.check(appContext, result.txn.userId)
-                }
+                if (result != null) Notifications.showAutoLogged(appContext, result)
             } catch (e: Exception) {
                 Log.e("SmsReceiver", "Could not log SMS transaction", e)
             } finally {

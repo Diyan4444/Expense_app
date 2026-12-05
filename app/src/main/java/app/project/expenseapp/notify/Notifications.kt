@@ -14,8 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.project.expenseapp.MainActivity
 import app.project.expenseapp.R
-import app.project.expenseapp.data.BudgetLevel
-import app.project.expenseapp.data.BudgetUsage
+import app.project.expenseapp.data.CommitmentEntity
 import app.project.expenseapp.data.SmsLogResult
 import app.project.expenseapp.data.TransactionEntity
 import app.project.expenseapp.data.TxnType
@@ -28,7 +27,14 @@ object Notifications {
     /** Extra on the MainActivity intent: open this transaction's edit screen. */
     const val EXTRA_OPEN_TXN_ID = "open_txn_id"
 
+    /** Extra on the MainActivity intent: open a screen ("report" or "bills"). */
+    const val EXTRA_OPEN_SCREEN = "open_screen"
+    const val SCREEN_REPORT = "report"
+    const val SCREEN_BILLS = "bills"
+
     private const val REMINDER_NOTIFICATION_ID = 1
+    private const val REPORT_NOTIFICATION_ID = 2
+    private const val SUBSCRIPTIONS_NOTIFICATION_ID = 3
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -38,7 +44,7 @@ object Notifications {
         )
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_REMINDERS, "Daily reminders", NotificationManager.IMPORTANCE_DEFAULT)
-                .apply { description = "3 pm and 9 pm reminders to log cash spends." },
+                .apply { description = "Daily reminders, the monthly report and the subscription reminder." },
         )
     }
 
@@ -61,6 +67,8 @@ object Notifications {
                 "${bill.title} paid: ${Money.format(txn.amountPaise)}" to "Matched to your bill and marked paid. Tap to check."
             bill != null ->
                 "${bill.title} received: ${Money.format(txn.amountPaise)}" to "Matched to your expected income. Tap to check."
+            result.rememberedCategory != null && dup == null ->
+                "${result.rememberedCategory}: ${Money.format(txn.amountPaise)}$who" to "Filled in like last time. Tap to change it."
             dup != null ->
                 "Logged ${Money.format(txn.amountPaise)} $direction$who" to "Looks like an entry you already added. Tap to review it."
             txn.category.isNotEmpty() ->
@@ -76,25 +84,6 @@ object Notifications {
             .setAutoCancel(true)
             .build()
         post(context, notificationIdFor(txn.id), notification)
-    }
-
-    /** "Food & Dining budget: 82% used" / "Monthly budget crossed". */
-    fun showBudgetAlert(context: Context, usage: BudgetUsage) {
-        val name = usage.budget.category.ifEmpty { "Monthly" }
-        val title = if (usage.level == BudgetLevel.OVER) {
-            "$name budget crossed"
-        } else {
-            "$name budget: ${(usage.fraction * 100).toInt()}% used"
-        }
-        val text = "Spent ${Money.format(usage.spentPaise)} of ${Money.format(usage.budget.limitPaise)} this month."
-        val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
-            .setSmallIcon(R.drawable.ic_stat_expense)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setContentIntent(openAppIntent(context, null))
-            .setAutoCancel(true)
-            .build()
-        post(context, 2000 + (usage.budget.category.hashCode() and 0xFFFF), notification)
     }
 
     fun showReminder(context: Context, pendingCount: Int, billsDue: List<String> = emptyList()) {
@@ -115,6 +104,44 @@ object Notifications {
             .setAutoCancel(true)
             .build()
         post(context, REMINDER_NOTIFICATION_ID, notification)
+    }
+
+    /** "Your November report is ready": opens the report. */
+    fun showReport(context: Context, monthStart: Long) {
+        val month = java.text.SimpleDateFormat("MMMM", java.util.Locale.getDefault()).format(java.util.Date(monthStart))
+        val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_stat_expense)
+            .setContentTitle("Your $month report is ready")
+            .setContentText("Who spent the most, where it went and how the month compares. Tap to see it.")
+            .setContentIntent(openScreenIntent(context, SCREEN_REPORT, REPORT_NOTIFICATION_ID))
+            .setAutoCancel(true)
+            .build()
+        post(context, REPORT_NOTIFICATION_ID, notification)
+    }
+
+    /** Every 2 weeks: the subscriptions still running, so forgotten ones get cancelled. */
+    fun showSubscriptions(context: Context, subscriptions: List<CommitmentEntity>) {
+        if (subscriptions.isEmpty()) return
+        val total = subscriptions.sumOf { app.project.expenseapp.data.MonthlyReport.perMonth(it) }
+        val names = subscriptions.joinToString(", ") { "${it.title} ${Money.format(it.amountPaise)}" }
+        val text = "Still running: $names. About ${Money.format(total)} a month. Not using one? Cancel it before it renews."
+        val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_stat_expense)
+            .setContentTitle("${subscriptions.size} subscription${if (subscriptions.size == 1) "" else "s"} still active")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(openScreenIntent(context, SCREEN_BILLS, SUBSCRIPTIONS_NOTIFICATION_ID))
+            .setAutoCancel(true)
+            .build()
+        post(context, SUBSCRIPTIONS_NOTIFICATION_ID, notification)
+    }
+
+    private fun openScreenIntent(context: Context, screen: String, requestCode: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_SCREEN, screen)
+        }
+        return PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     private fun openAppIntent(context: Context, txnId: Long?): PendingIntent {

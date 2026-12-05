@@ -263,6 +263,7 @@ object FamilySync {
         "refundOf" to refundOf,
         "commitmentUuid" to commitmentUuid,
         "history" to history,
+        "spread" to spread,
         "updatedAt" to updatedAt,
         "deletedAt" to deletedAt,
         "syncedAt" to FieldValue.serverTimestamp(),
@@ -295,6 +296,7 @@ object FamilySync {
             refundOf = getString("refundOf"),
             commitmentUuid = getString("commitmentUuid"),
             history = getString("history") ?: "[]",
+            spread = getString("spread") ?: "",
         )
     }
 
@@ -310,6 +312,7 @@ object FamilySync {
         "active" to active,
         "lastPaidAt" to lastPaidAt,
         "type" to type,
+        "subscription" to subscription,
         "updatedAt" to updatedAt,
         "syncedAt" to FieldValue.serverTimestamp(),
     )
@@ -330,6 +333,7 @@ object FamilySync {
             uuid = id,
             type = getString("type") ?: TxnType.DEBIT,
             updatedAt = getLong("updatedAt") ?: 0L,
+            subscription = getBoolean("subscription") ?: false,
         )
     }
 }

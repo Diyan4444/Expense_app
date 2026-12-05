@@ -42,7 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** Signed out -> sign-in; password account not verified -> verify email; otherwise the app. */
 @Composable
-fun AppRoot(vm: MainViewModel, openTxnId: StateFlow<Long?>, onOpenHandled: () -> Unit) {
+fun AppRoot(vm: MainViewModel, openRoute: StateFlow<String?>, onOpenHandled: () -> Unit) {
     val user by vm.user.collectAsStateWithLifecycle()
     val verifiedTick by vm.verifiedTick.collectAsStateWithLifecycle()
     val needsVerification = remember(user, verifiedTick) { user != null && vm.needsEmailVerificationNow() }
@@ -51,16 +51,18 @@ fun AppRoot(vm: MainViewModel, openTxnId: StateFlow<Long?>, onOpenHandled: () ->
     when {
         current == null -> AuthScreen(vm)
         needsVerification -> VerifyEmailScreen(vm, current.email ?: "your email")
-        else -> MainShell(vm, openTxnId, onOpenHandled)
+        else -> MainShell(vm, openRoute, onOpenHandled)
     }
 }
 
 private const val BUDGETS = "budgets"
 private const val FAMILY = "family"
 private const val DELETED = "deleted"
+private const val REPORT = "report"
+private const val ALL = "all"
 
 @Composable
-private fun MainShell(vm: MainViewModel, openTxnId: StateFlow<Long?>, onOpenHandled: () -> Unit) {
+private fun MainShell(vm: MainViewModel, openRoute: StateFlow<String?>, onOpenHandled: () -> Unit) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
@@ -80,11 +82,16 @@ private fun MainShell(vm: MainViewModel, openTxnId: StateFlow<Long?>, onOpenHand
         }
     }
 
-    // Tapping an "add details" notification opens that transaction.
-    val openId by openTxnId.collectAsStateWithLifecycle()
-    LaunchedEffect(openId) {
-        openId?.let {
-            nav.navigate("edit/$it") { launchSingleTop = true }
+    // Tapping a notification opens that transaction, the report or the bills list.
+    val requested by openRoute.collectAsStateWithLifecycle()
+    LaunchedEffect(requested) {
+        requested?.let {
+            if (it == "bills") {
+                vm.pendingTab.value = 1
+                nav.switchTab(BottomTab.PENDING.route)
+            } else {
+                nav.navigate(it) { launchSingleTop = true }
+            }
             onOpenHandled()
         }
     }
@@ -113,9 +120,11 @@ private fun MainShell(vm: MainViewModel, openTxnId: StateFlow<Long?>, onOpenHand
                     },
                     onBudgets = { nav.navigate(BUDGETS) },
                     onInsights = { nav.switchTab(BottomTab.INSIGHTS.route) },
+                    onAllTransactions = { nav.navigate(ALL) },
+                    onReport = { nav.navigate(REPORT) },
                 )
             }
-            composable(BottomTab.INSIGHTS.route) { InsightsScreen(vm) }
+            composable(BottomTab.INSIGHTS.route) { InsightsScreen(vm, onReport = { nav.navigate(REPORT) }) }
             composable(BottomTab.PENDING.route) { PendingScreen(vm) { nav.navigate("edit/$it") } }
             composable(BottomTab.SETTINGS.route) {
                 SettingsScreen(
@@ -130,6 +139,12 @@ private fun MainShell(vm: MainViewModel, openTxnId: StateFlow<Long?>, onOpenHand
             }
             composable(DELETED) {
                 Box(Modifier.navigationBarsPadding()) { RecentlyDeletedScreen(vm) { nav.popBackStack() } }
+            }
+            composable(REPORT) {
+                Box(Modifier.navigationBarsPadding()) { MonthlyReportScreen(vm) { nav.popBackStack() } }
+            }
+            composable(ALL) {
+                Box(Modifier.navigationBarsPadding()) { AllTransactionsScreen(vm, onOpen = { nav.navigate("edit/$it") }) { nav.popBackStack() } }
             }
             composable(BUDGETS) {
                 Box(Modifier.navigationBarsPadding()) { BudgetsScreen(vm) { nav.popBackStack() } }
