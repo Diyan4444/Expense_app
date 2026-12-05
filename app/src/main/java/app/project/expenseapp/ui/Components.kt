@@ -1,0 +1,249 @@
+package app.project.expenseapp.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.project.expenseapp.ui.theme.LocalIsDark
+import app.project.expenseapp.ui.theme.Palette
+
+/** Bar-chart icon for the Insights tab (not in the core icon set). */
+val InsightsIcon: ImageVector by lazy {
+    ImageVector.Builder("Insights", 24.dp, 24.dp, 24f, 24f).apply {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(4f, 13f); lineTo(8f, 13f); lineTo(8f, 20f); lineTo(4f, 20f); close()
+            moveTo(10f, 8f); lineTo(14f, 8f); lineTo(14f, 20f); lineTo(10f, 20f); close()
+            moveTo(16f, 4f); lineTo(20f, 4f); lineTo(20f, 20f); lineTo(16f, 20f); close()
+        }
+    }.build()
+}
+
+/** Warm gradient used on hero cards and the add button. */
+val HeroBrush: Brush
+    get() = Brush.linearGradient(listOf(Palette.Tangerine, Color(0xFFFF6A3D), Palette.Amber.copy(alpha = 0.95f)))
+
+@Composable
+fun ScreenTitle(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, trailing: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+        } else {
+            Spacer(Modifier.width(8.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        trailing()
+    }
+}
+
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(start = 24.dp, top = 20.dp, bottom = 8.dp),
+    )
+}
+
+/** Rounded card in the surface-container colour, with a hairline border in dark mode. */
+@Composable
+fun SoftCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = MaterialTheme.shapes.large
+    val border = if (LocalIsDark.current) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape) else Modifier
+    Column(
+        modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .then(border)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        content = content,
+    )
+}
+
+/** Emoji in a tinted rounded square, like the setting rows in the reference designs. */
+@Composable
+fun EmojiTile(emoji: String, tint: Color, size: Dp = 44.dp, circle: Boolean = false) {
+    Box(
+        Modifier
+            .size(size)
+            .clip(if (circle) CircleShape else RoundedCornerShape(size * 0.32f))
+            .background(tint.copy(alpha = if (LocalIsDark.current) 0.18f else 0.22f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(emoji, fontSize = (size.value * 0.45f).sp)
+    }
+}
+
+@Composable
+fun Avatar(name: String, size: Dp = 48.dp) {
+    val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+    Box(
+        Modifier.size(size).clip(CircleShape).background(HeroBrush),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(initial, color = Color(0xFF1E0E02), fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp)
+    }
+}
+
+/** Small stat box: label on top, value below. */
+@Composable
+fun StatBox(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        Text(value, style = MaterialTheme.typography.titleSmall, color = valueColor, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+/** Full-width pill button with the warm gradient. */
+@Composable
+fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .clip(CircleShape)
+            .background(if (enabled) HeroBrush else SolidColor(MaterialTheme.colorScheme.surfaceContainerHighest))
+            .clickable(enabled = enabled && !busy, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (busy) "Please wait…" else text,
+            color = if (enabled) Color(0xFF1E0E02) else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+// ---------- Bottom bar with a raised centre "+" button ----------
+
+enum class BottomTab(val route: String, val label: String) {
+    HOME("home", "Home"),
+    INSIGHTS("insights", "Insights"),
+    PENDING("pending", "Pending"),
+    SETTINGS("settings", "Settings"),
+}
+
+@Composable
+fun AppBottomBar(current: String?, pendingCount: Int, onTab: (BottomTab) -> Unit, onAdd: () -> Unit) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            tonalElevation = 0.dp,
+            shadowElevation = 12.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BarItem(BottomTab.HOME, Icons.Rounded.Home, current, 0, onTab)
+                BarItem(BottomTab.INSIGHTS, InsightsIcon, current, 0, onTab)
+                Spacer(Modifier.width(64.dp))
+                BarItem(BottomTab.PENDING, Icons.Rounded.Notifications, current, pendingCount, onTab)
+                BarItem(BottomTab.SETTINGS, Icons.Rounded.Settings, current, 0, onTab)
+            }
+        }
+        Box(
+            Modifier
+                .navigationBarsPadding()
+                .padding(bottom = 30.dp)
+                .offset(y = (-6).dp)
+                .shadow(16.dp, CircleShape, spotColor = Palette.Tangerine)
+                .size(62.dp)
+                .clip(CircleShape)
+                .background(HeroBrush)
+                .clickable(onClick = onAdd),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = "Add cash expense", tint = Color(0xFF1E0E02), modifier = Modifier.size(30.dp))
+        }
+    }
+}
+
+@Composable
+private fun BarItem(tab: BottomTab, icon: ImageVector, current: String?, badge: Int, onTab: (BottomTab) -> Unit) {
+    val selected = current == tab.route
+    val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        Modifier
+            .clip(MaterialTheme.shapes.medium)
+            .clickable { onTab(tab) }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (badge > 0) {
+            BadgedBox(badge = { Badge(containerColor = Palette.Coral) { Text(if (badge > 99) "99+" else "$badge") } }) {
+                Icon(icon, contentDescription = tab.label, tint = color)
+            }
+        } else {
+            Icon(icon, contentDescription = tab.label, tint = color)
+        }
+        Text(tab.label, style = MaterialTheme.typography.labelMedium, color = color, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+    }
+}

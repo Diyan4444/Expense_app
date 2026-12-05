@@ -1,0 +1,175 @@
+package app.project.expenseapp.ui.theme
+
+import android.content.Context
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+// ---------- Palette: warm orange on charcoal, mint for money in, coral for money out ----------
+
+object Palette {
+    val Tangerine = Color(0xFFFF8A3D)
+    val TangerineDeep = Color(0xFFE8641B)
+    val Amber = Color(0xFFFFC145)
+    val Mint = Color(0xFF3DD6A3)
+    val MintDeep = Color(0xFF15A97A)
+    val Coral = Color(0xFFFF6B6B)
+    val CoralDeep = Color(0xFFE04848)
+    val Pink = Color(0xFFFF7EB6)
+    val Teal = Color(0xFF2EC4C4)
+    val Lime = Color(0xFFB5E550)
+    val Sky = Color(0xFF5AB8FF)
+    val Sand = Color(0xFFE9C9A0)
+
+    /** Category colours, used in charts and tag avatars. Deliberately no purple. */
+    val Categories = listOf(Tangerine, Mint, Pink, Amber, Teal, Coral, Lime, Sky, Sand)
+
+    val Charcoal = Color(0xFF0F0F11)
+    val Graphite = Color(0xFF19191C)
+    val Slate = Color(0xFF232327)
+    val SlateHigh = Color(0xFF2D2D32)
+    val Paper = Color(0xFFFAF6F1)
+    val Linen = Color(0xFFF1EBE3)
+}
+
+private val DarkColors = darkColorScheme(
+    primary = Palette.Tangerine,
+    onPrimary = Color(0xFF1E0E02),
+    primaryContainer = Color(0xFF4A2410),
+    onPrimaryContainer = Color(0xFFFFDBC8),
+    secondary = Palette.Mint,
+    onSecondary = Color(0xFF00281A),
+    tertiary = Palette.Amber,
+    error = Palette.Coral,
+    errorContainer = Color(0xFF4A1A1A),
+    onErrorContainer = Color(0xFFFFDAD6),
+    background = Palette.Charcoal,
+    onBackground = Color(0xFFF2EEEA),
+    surface = Palette.Charcoal,
+    onSurface = Color(0xFFF2EEEA),
+    surfaceVariant = Palette.Slate,
+    onSurfaceVariant = Color(0xFFA9A3A0),
+    surfaceContainer = Palette.Graphite,
+    surfaceContainerHigh = Palette.Slate,
+    surfaceContainerHighest = Palette.SlateHigh,
+    surfaceContainerLow = Palette.Graphite,
+    outline = Color(0xFF3A3A40),
+    outlineVariant = Color(0xFF2A2A2F),
+)
+
+private val LightColors = lightColorScheme(
+    primary = Palette.TangerineDeep,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFE3D2),
+    onPrimaryContainer = Color(0xFF3A1A06),
+    secondary = Palette.MintDeep,
+    onSecondary = Color.White,
+    tertiary = Color(0xFFB7791F),
+    error = Palette.CoralDeep,
+    errorContainer = Color(0xFFFFE1DE),
+    onErrorContainer = Color(0xFF410002),
+    background = Palette.Paper,
+    onBackground = Color(0xFF1D1B1A),
+    surface = Palette.Paper,
+    onSurface = Color(0xFF1D1B1A),
+    surfaceVariant = Palette.Linen,
+    onSurfaceVariant = Color(0xFF6B635D),
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Palette.Linen,
+    surfaceContainerHighest = Color(0xFFE8E0D6),
+    surfaceContainerLow = Color.White,
+    outline = Color(0xFFD9CFC4),
+    outlineVariant = Color(0xFFEAE2D8),
+)
+
+/** Money colours that read well on both themes. */
+data class MoneyColors(val debit: Color, val credit: Color)
+
+val LocalMoneyColors = staticCompositionLocalOf { MoneyColors(Palette.Coral, Palette.Mint) }
+val LocalIsDark = staticCompositionLocalOf { true }
+
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
+)
+
+private val base = Typography()
+private val AppTypography = base.copy(
+    displaySmall = base.displaySmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
+    headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
+    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.25).sp),
+    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp),
+)
+
+// ---------- Theme choice (System / Light / Dark), saved on the phone ----------
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+object ThemeSettings {
+    private const val PREFS = "settings"
+    private const val KEY = "theme_mode"
+    private val state = MutableStateFlow(ThemeMode.DARK)
+    val mode: StateFlow<ThemeMode> = state.asStateFlow()
+
+    fun load(context: Context) {
+        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+        state.value = ThemeMode.entries.firstOrNull { it.name == saved } ?: ThemeMode.DARK
+    }
+
+    fun set(context: Context, mode: ThemeMode) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, mode.name).apply()
+        state.value = mode
+    }
+}
+
+@Composable
+fun isAppInDarkTheme(): Boolean {
+    val mode by ThemeSettings.mode.collectAsState()
+    return when (mode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+}
+
+/** No dynamic (wallpaper) colours on purpose: they often produce a blue/purple scheme. */
+@Composable
+fun ExpenseTheme(dark: Boolean = isAppInDarkTheme(), content: @Composable () -> Unit) {
+    val money = if (dark) MoneyColors(Palette.Coral, Palette.Mint) else MoneyColors(Palette.CoralDeep, Palette.MintDeep)
+    val colors = if (dark) DarkColors else LightColors
+    CompositionLocalProvider(LocalMoneyColors provides money, LocalIsDark provides dark) {
+        MaterialTheme(colorScheme = colors, shapes = AppShapes, typography = AppTypography) {
+            // Default text/icon colour for the whole app: light on dark, dark on light.
+            // Without this, text outside a Surface/Scaffold falls back to black.
+            Surface(modifier = Modifier.fillMaxSize(), color = colors.background, contentColor = colors.onBackground) {
+                content()
+            }
+        }
+    }
+}
