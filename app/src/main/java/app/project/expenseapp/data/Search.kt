@@ -28,11 +28,11 @@ object Tags {
 
     /** Tags stored on an entry (older entries may have tags typed in the old Tags field). */
     fun of(t: TransactionEntity): List<String> =
-        t.tags.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        t.tags.split(",").map { it.trim().trimStart('#') }.filter { it.isNotEmpty() } // "#tomato" typed in the old Tags field counts as "tomato"
 
     /** What to store: [kept] (old tags still on the entry) plus the note's hashtags, without repeats. */
     fun merge(kept: List<String>, note: String): String =
-        (kept + fromNote(note)).map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.joinToString(", ")
+        (kept + fromNote(note)).map { it.trim().trimStart('#') }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.joinToString(", ")
 
     /** Most used tags in [list], most used first. */
     fun popular(list: List<TransactionEntity>, limit: Int = 8): List<String> =

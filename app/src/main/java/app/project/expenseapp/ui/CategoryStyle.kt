@@ -126,7 +126,7 @@ object CategoryStyle {
         Categories.resolve(txn.category).ifEmpty { if (txn.type == TxnType.CREDIT) Categories.OTHER_INCOME else "Uncategorised" }
 
     fun tagsOf(txn: TransactionEntity): List<String> =
-        txn.tags.split(",").map { it.trim() }.filter { it.isNotEmpty() && !it.equals(txn.category, ignoreCase = true) }
+        app.project.expenseapp.data.Tags.of(txn).filter { !it.equals(txn.category, ignoreCase = true) }
 
     fun methodIcon(method: String): ImageVector = when (method) {
         PayMethod.CASH -> Icons.Rounded.Payments

@@ -113,6 +113,10 @@ class FamilyLinksSearchTest {
     fun hashtagsInTheNoteBecomeTags() {
         assertEquals(listOf("goatrip", "friends"), Tags.fromNote("Dinner #GoaTrip with #friends #goatrip"))
         assertEquals("old, goatrip", Tags.merge(listOf("old", " "), "Beach #goatrip"))
+        // Tags typed with a # in the old Tags field are read without it.
+        val old = expense(20_000, "Groceries").copy(tags = "#vegetables, #tomato")
+        assertEquals(listOf("vegetables", "tomato"), Tags.of(old))
+        assertEquals(listOf(old), listOf(old).filter { Search.matches(it, Search.parse("#tomato")) })
     }
 
     @Test
@@ -132,6 +136,17 @@ class FamilyLinksSearchTest {
         assertEquals(listOf(petrol), find("petrol")) // another word for Fuel
         assertTrue(find("swiggy april").isEmpty())
         assertEquals(list, find(""))
+    }
+
+    // ---------- Same layout on every phone ----------
+
+    @Test
+    fun interfaceScalesWithScreenWidth() {
+        assertEquals(1f, app.project.expenseapp.ui.theme.uiScaleFor(411), 0.001f)
+        assertEquals(384f / 411f, app.project.expenseapp.ui.theme.uiScaleFor(384), 0.001f) // Samsung S25
+        assertEquals(0.82f, app.project.expenseapp.ui.theme.uiScaleFor(300), 0.001f) // never smaller
+        assertEquals(1.12f, app.project.expenseapp.ui.theme.uiScaleFor(500), 0.001f) // never bigger
+        assertEquals(1f, app.project.expenseapp.ui.theme.uiScaleFor(800), 0.001f) // tablets unchanged
     }
 
     // ---------- Update check ----------

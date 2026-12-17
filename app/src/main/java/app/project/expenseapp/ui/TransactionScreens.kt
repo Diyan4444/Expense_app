@@ -338,7 +338,7 @@ fun HomeScreen(
                 Avatar(firstName, size = 44.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Hi, $firstName", style = MaterialTheme.typography.titleLarge)
+                    Text("Hi, $firstName", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         (family as? FamilyState.Active)?.name ?: SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date()),
                         style = MaterialTheme.typography.bodyMedium,
@@ -355,7 +355,16 @@ fun HomeScreen(
                 IconButton(onClick = onAllTransactions) {
                     Icon(Icons.Rounded.Search, contentDescription = "Search transactions")
                 }
-                if (inFamily) ScopeToggle(scope, onChange = { vm.scope.value = it })
+            }
+        }
+        // On its own line, so the header never gets crowded on narrow phones.
+        if (inFamily) {
+            item {
+                ScopeToggle(
+                    scope,
+                    onChange = { vm.scope.value = it },
+                    modifier = Modifier.padding(start = 20.dp, bottom = 12.dp),
+                )
             }
         }
 
@@ -398,9 +407,9 @@ fun HomeScreen(
                     Spacer(Modifier.height(6.dp))
                     Text(
                         if (overall.remainingPaise >= 0) {
-                            "${Money.format(overall.remainingPaise)} left of ${Money.format(overall.budget.limitPaise)} budget"
+                            masked("${Money.format(overall.remainingPaise)} left of ${Money.format(overall.budget.limitPaise)} budget")
                         } else {
-                            "Over budget by ${Money.format(-overall.remainingPaise)}"
+                            masked("Over budget by ${Money.format(-overall.remainingPaise)}")
                         },
                         color = ink,
                         style = MaterialTheme.typography.labelLarge,
@@ -475,7 +484,7 @@ fun HomeScreen(
                 val people = owed.mapNotNull { it.first.owedBy?.trim() }.distinct()
                 Banner(
                     Icons.Rounded.People, Palette.Mint,
-                    "Owed to you: ${Money.format(owed.sumOf { it.second })}",
+                    "Owed to you: " + masked(Money.format(owed.sumOf { it.second })),
                     people.take(3).joinToString(", ") + if (people.size > 3) " and ${people.size - 3} more" else "",
                     "See", onOwed,
                 )
@@ -500,7 +509,7 @@ fun HomeScreen(
                             Column(Modifier.weight(1f)) {
                                 Row {
                                     Text(name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                                    Text(Money.format(paise), style = MaterialTheme.typography.titleSmall)
+                                    Text(masked(Money.format(paise)), style = MaterialTheme.typography.titleSmall)
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 UsageBar(share, look.color, height = 6.dp)
@@ -563,7 +572,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.transactionGroups(
             ) {
                 Text(dayHeader(day), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 if (daySpent > 0) {
-                    Text("-" + Money.format(daySpent), style = MaterialTheme.typography.labelLarge, color = money.debit)
+                    Text(masked("-" + Money.format(daySpent)), style = MaterialTheme.typography.labelLarge, color = money.debit)
                 }
             }
         }
@@ -658,7 +667,7 @@ fun BillRow(bill: CommitmentEntity, onClick: () -> Unit, trailing: @Composable (
         Column(horizontalAlignment = Alignment.End) {
             val money = LocalMoneyColors.current
             Text(
-                (if (bill.type == TxnType.CREDIT) "+" else "") + Money.format(bill.amountPaise),
+                masked((if (bill.type == TxnType.CREDIT) "+" else "") + Money.format(bill.amountPaise)),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium,
                 color = if (bill.type == TxnType.CREDIT) money.credit else MaterialTheme.colorScheme.onSurface,

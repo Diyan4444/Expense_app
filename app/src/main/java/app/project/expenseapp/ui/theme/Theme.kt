@@ -18,6 +18,7 @@ package app.project.expenseapp.ui.theme
 
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
@@ -177,7 +178,9 @@ fun isAppInDarkTheme(): Boolean {
 }
 
 /** Largest font scale the app follows; above this, text stays at 130%. */
-const val MAX_FONT_SCALE = 1.3f
+const val MAX_FONT_SCALE = 1.15f
+
+
 
 /**
  * No dynamic (wallpaper) colours on purpose: they often produce a blue/purple scheme.
@@ -186,10 +189,12 @@ const val MAX_FONT_SCALE = 1.3f
 fun ExpenseTheme(dark: Boolean = isAppInDarkTheme(), fullScreen: Boolean = true, content: @Composable () -> Unit) {
     val money = if (dark) MoneyColors(Palette.Coral, Palette.Mint) else MoneyColors(Palette.CoralDeep, Palette.MintDeep)
     val colors = if (dark) DarkColors else LightColors
-    // Phones ship with very different default font sizes (many Xiaomi/Redmi phones are set larger
-    // than Samsung's). Honour the user's setting, but cap it so screens don't fall apart.
+    // Phones differ in width (Samsung S25 ~384dp, Redmi Note ~393dp, Pixel ~411dp) and in their
+    // "display size" and font size settings. Scale the whole interface to the screen's width so
+    // every phone shows the same proportions, and cap the font size so screens don't fall apart.
     val system = LocalDensity.current
-    val density = Density(system.density, system.fontScale.coerceAtMost(MAX_FONT_SCALE))
+    val scale = uiScaleFor(LocalConfiguration.current.smallestScreenWidthDp)
+    val density = Density(system.density * scale, system.fontScale.coerceAtMost(MAX_FONT_SCALE))
     CompositionLocalProvider(LocalMoneyColors provides money, LocalIsDark provides dark, LocalDensity provides density) {
         MaterialTheme(colorScheme = colors, shapes = AppShapes, typography = AppTypography) {
             // Default text/icon colour for the whole app: light on dark, dark on light.
