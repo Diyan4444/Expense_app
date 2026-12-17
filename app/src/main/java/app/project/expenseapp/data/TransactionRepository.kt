@@ -37,6 +37,8 @@ data class SmsLogResult(
     val possibleDuplicate: TransactionEntity?,
     /** Category filled in because this merchant always had it (see [Matching.rememberedCategory]). */
     val rememberedCategory: String? = null,
+    /** The expense this credit looks like a payback for ("Paid for someone"), if any. */
+    val paybackFor: TransactionEntity? = null,
 )
 
 /**
@@ -73,6 +75,17 @@ class TransactionRepository(context: Context) {
     suspend fun listForBudgets(me: String, from: Long, to: Long) = dao.listBetween(me, family(me)?.familyId, from, to)
 
     suspend fun recentExpenses(me: String, since: Long) = dao.recentExpenses(me, family(me)?.familyId, since)
+
+    /** An entry by its shared id, if this account may see it. */
+    suspend fun byUuid(me: String, uuid: String): TransactionEntity? =
+        dao.getByUuid(uuid)?.takeIf { it.userId == me || (it.familyId != null && it.familyId == family(me)?.familyId) }
+
+    suspend fun owedAndPaybacks(me: String) = dao.listOwedAndPaybacks(me)
+
+    /** Sends entries the server refused once more (Home > "Retry"). */
+    suspend fun repush(me: String, uuids: Collection<String>) {
+        uuids.forEach { uuid -> byUuid(me, uuid)?.let { FamilySync.pushTransaction(appContext, it) } }
+    }
 
     suspend fun suggestCategory(me: String, counterparty: String?, excludeId: Long): String? =
         counterparty?.takeIf { it.isNotBlank() }?.let { dao.lastCategoryFor(me, it, excludeId) }
@@ -198,6 +211,7 @@ class TransactionRepository(context: Context) {
 
         var matched: CommitmentEntity? = null
         var remembered: String? = null
+        var payback: TransactionEntity? = null
         val saved = db.withTransaction {
             if (!isRefund) {
                 matched = Matching.billFor(parsed.amountPaise, parsed.type, timestamp, commitmentDao.activeWithAmount(owner, parsed.type, parsed.amountPaise))
@@ -223,6 +237,18 @@ class TransactionRepository(context: Context) {
                     )
                 }
             }
+            // Money in from someone who owes me: suggest "Paid back to me", linked to that expense.
+            // It stays in "Needs details" so the person confirms it.
+            if (matched == null && remembered == null && !isRefund && parsed.type == TxnType.CREDIT) {
+                payback = Matching.paybackFor(parsed.counterparty, parsed.amountPaise, Totals.owedToMe(dao.listOwedAndPaybacks(me)))
+                payback?.let { original ->
+                    base = base.copy(
+                        category = Categories.PAID_BACK,
+                        refundOf = original.uuid,
+                        note = "Paid back: " + original.note.ifBlank { Categories.resolve(original.category) },
+                    )
+                }
+            }
             val id = dao.insert(base)
             if (id <= 0) return@withTransaction null
             matched?.let { bill -> commitmentDao.update(advance(bill, timestamp)) }
@@ -236,7 +262,7 @@ class TransactionRepository(context: Context) {
             FamilySync.pushTransaction(appContext, saved)
         }
         val duplicate = if (bill == null) possibleDuplicateOf(me, saved) else null
-        return SmsLogResult(saved, bill, duplicate, remembered)
+        return SmsLogResult(saved, bill, duplicate, remembered, payback)
     }
 
     // ---------- Budgets ----------

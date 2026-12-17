@@ -33,6 +33,10 @@ import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -59,6 +63,22 @@ object FamilySync {
 
     private fun family(fid: String) = fs.collection("families").document(fid)
 
+    private val _unsynced = MutableStateFlow<Set<String>>(emptySet())
+
+    /**
+     * Entries the server refused (for example old security rules, or no permission). Offline is not
+     * a failure: Firestore keeps those and sends them later by itself. Shown on Home with "Retry".
+     */
+    val unsynced: StateFlow<Set<String>> = _unsynced.asStateFlow()
+
+    private fun <T> track(uuids: Collection<String>, task: com.google.android.gms.tasks.Task<T>, what: String) {
+        task.addOnSuccessListener { _unsynced.update { it - uuids.toSet() } }
+            .addOnFailureListener { e ->
+                Log.w(TAG, what, e)
+                _unsynced.update { it + uuids }
+            }
+    }
+
     // ---------- Start / stop ----------
 
     fun start(context: Context, fid: String, me: String, role: String) {
@@ -72,6 +92,7 @@ object FamilySync {
     }
 
     fun stop() {
+        _unsynced.value = emptySet()
         registrations.forEach { it.remove() }
         registrations = emptyList()
         runningFor = null
@@ -98,12 +119,30 @@ object FamilySync {
         if (FamilyPermissions.canShareEntries(role)) {
             val mine = db.transactions().listUnshared(me)
             val now = System.currentTimeMillis()
-            val shared = mine.map { it.copy(familyId = fid, createdBy = it.createdBy ?: me, updatedBy = me, updatedAt = maxOf(it.updatedAt, now)) }
-            db.withTransaction { shared.forEach { db.transactions().update(it) } }
+            // The choice made when joining: all earlier entries, this month's, or none.
+            // Entries left out become "Only me", so editing one later doesn't share it by surprise.
+            val from = when (FamilyPrefs.sharePast(context)) {
+                SharePast.NONE -> Long.MAX_VALUE
+                SharePast.MONTH -> java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.DAY_OF_MONTH, 1)
+                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                else -> Long.MIN_VALUE
+            }
+            val (toShare, toKeep) = mine.partition { it.timestamp >= from }
+            val shared = toShare.map { it.copy(familyId = fid, createdBy = it.createdBy ?: me, updatedBy = me, updatedAt = maxOf(it.updatedAt, now)) }
+            val kept = toKeep.map { it.copy(visibility = Visibility.PRIVATE, updatedAt = maxOf(it.updatedAt, now)) }
+            db.withTransaction {
+                shared.forEach { db.transactions().update(it) }
+                kept.forEach { db.transactions().update(it) }
+            }
             shared.chunked(400).forEach { chunk ->
                 val batch = fs.batch()
                 chunk.forEach { batch.set(family(fid).collection("transactions").document(it.uuid), it.toRemote(me)) }
-                batch.commit().addOnFailureListener { e -> Log.w(TAG, "Sharing existing entries failed", e) }
+                track(chunk.map { it.uuid }, batch.commit(), "Sharing existing entries failed")
             }
         }
         if (FamilyPermissions.canManageBills(role)) {
@@ -122,7 +161,7 @@ object FamilySync {
         val cur = FamilyPrefs.current(context) ?: return
         if (txn.familyId != cur.familyId || !FamilyPermissions.canShareEntries(cur.role)) return
         family(cur.familyId).collection("transactions").document(txn.uuid).set(txn.toRemote(cur.myUid))
-            .addOnFailureListener { Log.w(TAG, "Upload failed for ${txn.uuid}", it) }
+            .let { track(listOf(txn.uuid), it, "Upload failed for ${txn.uuid}") }
     }
 
     /** An entry that was shared became private: other phones remove it, this phone keeps it. */
@@ -163,7 +202,7 @@ object FamilySync {
             batch.set(family(fid).collection("transactions").document(txn.uuid), txn.toRemote(cur.myUid))
         }
         batch.set(family(fid).collection("commitments").document(c.uuid), c.toRemote())
-        batch.commit().addOnFailureListener { Log.w(TAG, "Mark paid upload failed", it) }
+        track(listOf(txn.uuid), batch.commit(), "Mark paid upload failed")
     }
 
     private fun familyOf(owner: String): String? = owner.takeIf { it.startsWith("fam:") }?.removePrefix("fam:")
@@ -280,6 +319,8 @@ object FamilySync {
         "commitmentUuid" to commitmentUuid,
         "history" to history,
         "spread" to spread,
+        "owedBy" to owedBy,
+        "owedPaise" to owedPaise,
         "updatedAt" to updatedAt,
         "deletedAt" to deletedAt,
         "syncedAt" to FieldValue.serverTimestamp(),
@@ -313,6 +354,8 @@ object FamilySync {
             commitmentUuid = getString("commitmentUuid"),
             history = getString("history") ?: "[]",
             spread = getString("spread") ?: "",
+            owedBy = getString("owedBy"),
+            owedPaise = getLong("owedPaise") ?: 0L,
         )
     }
 

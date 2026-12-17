@@ -16,8 +16,15 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,7 +83,9 @@ private const val FAMILY = "family"
 private const val DELETED = "deleted"
 private const val REPORT = "report"
 private const val ALL = "all"
+private const val OWED = "owed"
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun MainShell(vm: MainViewModel, openRoute: StateFlow<String?>, onOpenHandled: () -> Unit) {
     val nav = rememberNavController()
@@ -112,15 +121,20 @@ private fun MainShell(vm: MainViewModel, openRoute: StateFlow<String?>, onOpenHa
         }
     }
 
+    val hideAmounts by vm.hideAmounts.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        SharedTransitionLayout(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalSharedScope provides this, LocalHideAmounts provides hideAmounts) {
         NavHost(
             navController = nav,
             startDestination = BottomTab.HOME.route,
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
-            enterTransition = { fadeIn() },
-            exitTransition = { fadeOut() },
+            enterTransition = { screenEnter() },
+            exitTransition = { screenExit() },
+            popEnterTransition = { screenPopEnter() },
+            popExitTransition = { screenPopExit() },
         ) {
-            composable(BottomTab.HOME.route) {
+            composable(BottomTab.HOME.route) { Screen {
                 HomeScreen(
                     vm = vm,
                     setupMissing = setupMissing,
@@ -138,10 +152,11 @@ private fun MainShell(vm: MainViewModel, openRoute: StateFlow<String?>, onOpenHa
                     onInsights = { nav.switchTab(BottomTab.INSIGHTS.route) },
                     onAllTransactions = { nav.navigate(ALL) },
                     onReport = { nav.navigate(REPORT) },
+                    onOwed = { nav.navigate(OWED) },
                 )
-            }
-            composable(BottomTab.INSIGHTS.route) { InsightsScreen(vm, onReport = { nav.navigate(REPORT) }) }
-            composable(BottomTab.PENDING.route) { PendingScreen(vm) { nav.navigate("edit/$it") } }
+            } }
+            composable(BottomTab.INSIGHTS.route) { Screen { InsightsScreen(vm, onReport = { nav.navigate(REPORT) }) } }
+            composable(BottomTab.PENDING.route) { Screen { PendingScreen(vm) { nav.navigate("edit/$it") } } }
             composable(BottomTab.SETTINGS.route) {
                 SettingsScreen(
                     vm,
@@ -160,7 +175,10 @@ private fun MainShell(vm: MainViewModel, openRoute: StateFlow<String?>, onOpenHa
                 Box(Modifier.navigationBarsPadding()) { MonthlyReportScreen(vm) { nav.popBackStack() } }
             }
             composable(ALL) {
-                Box(Modifier.navigationBarsPadding()) { AllTransactionsScreen(vm, onOpen = { nav.navigate("edit/$it") }) { nav.popBackStack() } }
+                Screen { Box(Modifier.navigationBarsPadding()) { AllTransactionsScreen(vm, onOpen = { nav.navigate("edit/$it") }) { nav.popBackStack() } } }
+            }
+            composable(OWED) {
+                Box(Modifier.navigationBarsPadding()) { OwedScreen(vm, onOpen = { nav.navigate("edit/$it") }) { nav.popBackStack() } }
             }
             composable(BUDGETS) {
                 Box(Modifier.navigationBarsPadding()) { BudgetsScreen(vm) { nav.popBackStack() } }
@@ -170,8 +188,10 @@ private fun MainShell(vm: MainViewModel, openRoute: StateFlow<String?>, onOpenHa
                 arguments = listOf(navArgument("id") { type = NavType.LongType }),
             ) { entry ->
                 val id = entry.arguments?.getLong("id") ?: 0L
-                Box(Modifier.navigationBarsPadding()) { EditTransactionScreen(vm, id) { nav.popBackStack() } }
+                Screen { Box(Modifier.navigationBarsPadding()) { EditTransactionScreen(vm, id) { nav.popBackStack() } } }
             }
+        }
+        }
         }
 
         SnackbarHost(
@@ -182,15 +202,19 @@ private fun MainShell(vm: MainViewModel, openRoute: StateFlow<String?>, onOpenHa
                 .padding(bottom = if (showBar) 96.dp else 16.dp),
         )
 
-        if (showBar) {
-            Box(Modifier.align(Alignment.BottomCenter)) {
-                AppBottomBar(
-                    current = route,
-                    pendingCount = pending.size,
-                    onTab = { nav.switchTab(it.route) },
-                    onAdd = { nav.navigate("edit/0") },
-                )
-            }
+        // The bar slides away on inner screens and back on the tabs.
+        AnimatedVisibility(
+            visible = showBar,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(Motion.MEDIUM, easing = Motion.EmphasizedDecelerate)) { it } + fadeIn(tween(Motion.SHORT)),
+            exit = slideOutVertically(tween(Motion.SHORT, easing = Motion.EmphasizedAccelerate)) { it } + fadeOut(tween(Motion.SHORT)),
+        ) {
+            AppBottomBar(
+                current = route,
+                pendingCount = pending.size,
+                onTab = { nav.switchTab(it.route) },
+                onAdd = { nav.navigate("edit/0") },
+            )
         }
     }
 }

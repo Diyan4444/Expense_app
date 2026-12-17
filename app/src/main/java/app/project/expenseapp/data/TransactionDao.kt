@@ -105,6 +105,13 @@ interface TransactionDao {
     )
     suspend fun recentCategoriesFor(me: String, counterparty: String, type: String): List<String>
 
+    /** Expenses I paid for someone, and everything linked back to an expense (for "Owed to me"). */
+    @Query(
+        "SELECT * FROM transactions WHERE userId = :me AND deletedAt IS NULL AND status != 'IGNORED' " +
+            "AND ((type = 'DEBIT' AND owedPaise > 0) OR refundOf IS NOT NULL) ORDER BY timestamp",
+    )
+    suspend fun listOwedAndPaybacks(me: String): List<TransactionEntity>
+
     /** Same amount and direction within a time window: candidates for "possible duplicate". */
     @Query(
         "SELECT * FROM transactions WHERE userId = :me AND deletedAt IS NULL AND status != 'IGNORED' " +

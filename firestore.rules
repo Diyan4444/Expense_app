@@ -6,7 +6,8 @@ rules_version = '2';
 // Guarantees:
 //  - Only approved (ACTIVE) members of a family can read its data. Nobody else, ever.
 //  - One family per person, at most 15 members per family.
-//  - Joining needs a valid, unused, unexpired invite code AND approval by an owner/admin.
+//  - Joining needs the family's current invite code. Each family has one permanent code that an
+//    owner/admin can reset. Requests wait for approval unless the family turned on "join at once".
 //  - Members edit only their own entries; owners/admins can edit any. Viewers can't write.
 //  - Only the owner can transfer ownership or delete the family.
 
@@ -51,25 +52,21 @@ service cloud.firestore {
       );
     }
 
-    // ---------- invites/{code} ----------
+    // ---------- invites/{code}: one permanent code per family ----------
     match /invites/{code} {
       allow get: if signedIn();          // anyone signed in may look up a code they were given
       allow list: if false;              // but nobody can browse codes
       allow create: if signedIn()
         && isAdmin(request.resource.data.familyId)
         && request.resource.data.createdBy == me()
-        && request.resource.data.used == false
-        && request.resource.data.expiresAt is timestamp
-        && request.resource.data.expiresAt <= request.time + duration.value(7, 'd')
-        && countNow(request.resource.data.familyId) < 15;
-      // the person joining marks it used, in the same write as their join request
-      allow update: if signedIn()
-        && resource.data.used == false
-        && resource.data.expiresAt > request.time
-        && changed().hasOnly(['used', 'usedBy'])
-        && request.resource.data.used == true
-        && request.resource.data.usedBy == me()
-        && getAfter(memberPath(resource.data.familyId, me())).data.inviteCode == code;
+        && request.resource.data.active == true
+        && request.resource.data.autoApprove is bool
+        && getAfter(familyPath(request.resource.data.familyId)).data.inviteCode == code;
+      // switch the code off (reset), change the approval setting, or follow a rename
+      allow update: if isAdmin(resource.data.familyId)
+        && changed().hasOnly(['active', 'autoApprove', 'familyName'])
+        && request.resource.data.active is bool
+        && request.resource.data.autoApprove is bool;
       allow delete: if isAdmin(resource.data.familyId);
     }
 
@@ -88,6 +85,20 @@ service cloud.firestore {
       allow update: if
         // rename
         (isAdmin(fid) && changed().hasOnly(['name']) && request.resource.data.name is string)
+        // the permanent invite code (it must point back at this family) and the approval setting
+        || (isAdmin(fid) && changed().hasOnly(['inviteCode', 'autoApprove'])
+            && request.resource.data.get('autoApprove', false) is bool
+            && (!('inviteCode' in changed())
+                || getAfter(invitePath(request.resource.data.inviteCode)).data.familyId == fid))
+        // someone joining at once with the code raises the count as they join
+        || (signedIn() && changed().hasOnly(['memberCount'])
+            && request.resource.data.memberCount == resource.data.memberCount + 1
+            && resource.data.memberCount < 15
+            && !exists(memberPath(fid, me()))
+            && getAfter(memberPath(fid, me())).data.status == 'ACTIVE'
+            && get(invitePath(getAfter(memberPath(fid, me())).data.inviteCode)).data.familyId == fid
+            && get(invitePath(getAfter(memberPath(fid, me())).data.inviteCode)).data.active == true
+            && get(invitePath(getAfter(memberPath(fid, me())).data.inviteCode)).data.autoApprove == true)
         // member count moves by exactly one and stays within 1..15
         || (isAdmin(fid) && changed().hasOnly(['memberCount'])
             && request.resource.data.memberCount >= 1 && request.resource.data.memberCount <= 15
@@ -117,14 +128,17 @@ service cloud.firestore {
               && !exists(familyPath(fid))
               && getAfter(familyPath(fid)).data.ownerId == me())
             ||
-            // a join request with a valid invite for this family
-            (request.resource.data.role == 'MEMBER' && request.resource.data.status == 'PENDING'
+            // joining with the family's current code: a request that waits for approval, or,
+            // when the family lets people in at once, an active member (the count goes up in the same write)
+            (request.resource.data.role == 'MEMBER'
               && request.resource.data.inviteCode is string
               && get(invitePath(request.resource.data.inviteCode)).data.familyId == fid
-              && get(invitePath(request.resource.data.inviteCode)).data.used == false
-              && get(invitePath(request.resource.data.inviteCode)).data.expiresAt > request.time
-              && getAfter(invitePath(request.resource.data.inviteCode)).data.usedBy == me()
-              && countNow(fid) < 15)
+              && get(invitePath(request.resource.data.inviteCode)).data.active == true
+              && countNow(fid) < 15
+              && (request.resource.data.status == 'PENDING'
+                  || (request.resource.data.status == 'ACTIVE'
+                      && get(invitePath(request.resource.data.inviteCode)).data.autoApprove == true
+                      && countAfter(fid) == countNow(fid) + 1)))
           );
 
         allow update: if

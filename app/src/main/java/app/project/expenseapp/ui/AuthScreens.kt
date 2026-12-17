@@ -119,6 +119,7 @@ fun AuthScreen(vm: MainViewModel) {
     var password by rememberSaveable { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
+    val pendingInvite by vm.pendingInvite.collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         GlowBackground()
@@ -139,8 +140,12 @@ fun AuthScreen(vm: MainViewModel) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "Every rupee your family spends, in one place. UPI and card payments log themselves.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (pendingInvite != null) {
+                    "You have a family invite. Sign in or create an account, and you'll be asked to join."
+                } else {
+                    "Every rupee your family spends, in one place. UPI and card payments log themselves."
+                },
+                color = if (pendingInvite != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(32.dp))
 

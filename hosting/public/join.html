@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Join a family on Family Expenses</title>
+  <meta property="og:title" content="Join my family on Family Expenses">
+  <meta property="og:description" content="Track family spending together. Tap to join.">
+  <meta property="og:image" content="/icon.png">
+  <link rel="icon" href="/icon.png">
+  <style>
+    :root { --bg: #0f0f11; --card: #19191c; --line: #2d2d32; --text: #faf6f1; --muted: #b9b2aa; --orange: #ff8a3d; --mint: #3dd6a3; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+           background: radial-gradient(circle at 50% 0%, #3a1c0a 0%, var(--bg) 60%); color: var(--text);
+           font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--line);
+           border-radius: 28px; padding: 28px 24px; text-align: center; }
+    img { width: 88px; height: 88px; border-radius: 22px; }
+    h1 { font-size: 1.5rem; margin: 16px 0 6px; }
+    p { color: var(--muted); line-height: 1.5; margin: 0 0 18px; }
+    .code { font-size: 2.2rem; font-weight: 900; letter-spacing: .3em; color: var(--orange); margin: 8px 0 20px; }
+    a.btn { display: block; padding: 15px; border-radius: 999px; font-weight: 700; text-decoration: none; margin-top: 12px; }
+    .primary { background: linear-gradient(90deg, #ff8a3d, #ffc145); color: #1e0e02; }
+    .secondary { border: 1px solid var(--line); color: var(--text); }
+    ol { text-align: left; color: var(--muted); padding-left: 20px; margin: 22px 0 0; line-height: 1.6; }
+    .bad { color: #ff6b6b; }
+  </style>
+</head>
+<body>
+<main>
+  <img src="/icon.png" alt="Family Expenses icon">
+  <h1>Join a family</h1>
+  <p>Someone invited you to share family spending on Family Expenses.</p>
+  <div class="code" id="code">······</div>
+  <a class="btn primary" id="open" href="#">Open in the app</a>
+  <a class="btn secondary" id="download" href="#">Don't have the app? Download it</a>
+  <ol>
+    <li>Install the app and sign in (or create an account).</li>
+    <li>Come back to this message and tap the link again.</li>
+    <li>Or open the app &gt; Settings &gt; Family &gt; Join with a code, and type the code above.</li>
+  </ol>
+</main>
+<script>
+  // Where the APK is published. Forks: change this to your own repository's releases page.
+  var APK_URL = "https://github.com/Diyan4444/Expense_app/releases/latest";
+  var PACKAGE = "app.project.expenseapp";
+
+  var parts = location.pathname.split("/").filter(Boolean);
+  var code = (parts[0] === "join" && parts[1] ? parts[1] : "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  var codeEl = document.getElementById("code");
+  var openEl = document.getElementById("open");
+  document.getElementById("download").href = APK_URL;
+
+  if (code.length !== 6) {
+    codeEl.textContent = "Invalid link";
+    codeEl.className = "code bad";
+    openEl.style.display = "none";
+  } else {
+    codeEl.textContent = code;
+    var isAndroid = /android/i.test(navigator.userAgent);
+    // Chrome on Android opens the app with an intent: link; other browsers use the custom scheme.
+    openEl.href = isAndroid
+      ? "intent://join/" + code + "#Intent;scheme=familyexpenses;package=" + PACKAGE + ";end"
+      : "familyexpenses://join/" + code;
+  }
+</script>
+</body>
+</html>

@@ -58,7 +58,8 @@ object QuickAddParser {
         val amount = if (match.groupValues[2].isNotEmpty()) base * 1000 else base
         if (amount <= 0) return null
 
-        val rest = text.removeRange(match.range).replace("₹", " ")
+        // A space, not nothing: "received 500 pocket money" must not become "receivedpocket money".
+        val rest = text.replaceRange(match.range, " ").replace("₹", " ")
         val words = rest.split(Regex("""\s+""")).map { it.trim(',', '.', '-') }.filter { it.isNotEmpty() }
 
         var method = PayMethod.CASH

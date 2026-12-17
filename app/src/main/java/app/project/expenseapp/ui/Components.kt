@@ -16,7 +16,17 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,6 +96,13 @@ val InsightsIcon: ImageVector by lazy {
         }
     }.build()
 }
+
+/** True while "hide amounts" (the eye on Home) is on. */
+val LocalHideAmounts = staticCompositionLocalOf { false }
+
+/** [text] (a money figure), or dots while amounts are hidden. */
+@Composable
+fun masked(text: String): String = if (LocalHideAmounts.current) "₹ ••••" else text
 
 /** Warm gradient used on hero cards and the add button. */
 val HeroBrush: Brush
@@ -292,13 +309,19 @@ fun FitText(text: String, style: TextStyle, color: Color, modifier: Modifier = M
 /** Full-width pill button with the warm gradient. */
 @Composable
 fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false) {
+    val press = remember { MutableInteractionSource() }
+    val haptics = LocalHapticFeedback.current
     Box(
         modifier
             .fillMaxWidth()
             .heightIn(min = 54.dp)
+            .pressScale(press)
             .clip(CircleShape)
             .background(if (enabled) HeroBrush else SolidColor(MaterialTheme.colorScheme.surfaceContainerHighest))
-            .clickable(enabled = enabled && !busy, onClick = onClick),
+            .clickable(interactionSource = press, indication = ripple(), enabled = enabled && !busy) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            },
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -325,6 +348,7 @@ enum class BottomTab(val route: String, val label: String) {
 fun AppBottomBar(current: String?, pendingCount: Int, onTab: (BottomTab) -> Unit, onAdd: () -> Unit) {
     val density = LocalDensity.current
     var barHeight by remember { mutableStateOf(0.dp) }
+    val addPress = remember { MutableInteractionSource() }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -349,11 +373,12 @@ fun AppBottomBar(current: String?, pendingCount: Int, onTab: (BottomTab) -> Unit
         Box(
             Modifier
                 .padding(bottom = (barHeight - 36.dp).coerceAtLeast(0.dp))
+                .pressScale(addPress, pressed = 0.9f)
                 .shadow(16.dp, CircleShape, spotColor = Palette.Tangerine)
                 .size(62.dp)
                 .clip(CircleShape)
                 .background(HeroBrush)
-                .clickable(onClick = onAdd),
+                .clickable(interactionSource = addPress, indication = ripple(), onClick = onAdd),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Rounded.Add, contentDescription = "Add cash expense", tint = Color(0xFF1E0E02), modifier = Modifier.size(30.dp))
@@ -364,11 +389,17 @@ fun AppBottomBar(current: String?, pendingCount: Int, onTab: (BottomTab) -> Unit
 @Composable
 private fun BarItem(tab: BottomTab, icon: ImageVector, current: String?, badge: Int, onTab: (BottomTab) -> Unit) {
     val selected = current == tab.route
-    val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val color by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        tween(Motion.MEDIUM),
+        label = "tabColor",
+    )
+    val lift by animateDpAsState(if (selected) (-2).dp else 0.dp, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "tabLift")
     Column(
         Modifier
             .clip(MaterialTheme.shapes.medium)
             .clickable { onTab(tab) }
+            .offset(y = lift)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

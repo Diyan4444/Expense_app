@@ -40,9 +40,12 @@ Requires Android 8.1 or newer.
 | **Pending** | **Pending › Needs details** lists auto-logged payments that still need a category. |
 | **Remembered merchants** | When a Wi-Fi provider, OTT app, insurer, lender or landlord gets the same category twice, the next SMS from them is filled in automatically. Shops like Swiggy or Amazon are never auto-filled. |
 | **Yearly payments** | For insurance or yearly fees, turn on **Yearly payment** when adding it. A ₹12,000 premium then counts as ₹1,000 in every month from January to December of that year. |
-| **Refunds** | Add the refund as **Income** with the category **Refund**, then pick the purchase under **Refund for**. It lowers your spending instead of counting as income. |
+| **Money coming in** | Choose **Income** and pick what it was. The choices come in three groups. **Money coming back** (Paid back to me, Refund, Reimbursement, Cashback, Deposit returned) lowers your spending and never counts as income; link it to the purchase it belongs to. **Income** (Salary, Stipend, Pocket money, Freelance, Interest, Gift received...) counts as income. **Not counted** (Self-transfer, Borrowed money) is neither. |
+| **Paid for someone** | Paid for a friend? On that expense switch on **Paid for someone else**, type who owes you and how much. Home shows **Owed to you**; open it to send a reminder or tap **Got it back**. When their UPI payment arrives, the app recognises the name and suggests linking it. |
+| **Tags** | Write hashtags in the note, like `Dinner #goatrip`. The entry is tagged `goatrip`. |
 | **Edit or delete** | Tap any entry. Only the person who added it can change or delete it. Deleted entries stay in **Settings › Recently deleted** for 30 days. |
-| **All transactions** | On Home, tap **See all**: every entry, 20 per page, with search and a day filter. |
+| **Search** | Tap the magnifier on Home (or **See all**). Search by word (`swiggy`, `petrol`, a person), by tag (`#goatrip`), by amount (`>500`, `<200`) or by month (`march`), and combine them. Filter money in or out, or pick a day. The total of what you found is shown on top. 20 entries per page. |
+| **Hide amounts** | Tap the eye on Home to hide the money figures while showing the app to someone. |
 
 ### Planning
 | Feature | How to use it |
@@ -55,16 +58,17 @@ Requires Android 8.1 or newer.
 ### Reports
 | Feature | How to use it |
 |---|---|
-| **Insights** | The **Insights** tab: spending by category, by family member and by payment method, the last 6 months, and income vs spending. |
-| **Monthly report** | A notification on the 1st of every month. The report is a set of swipeable cards: total and change from last month, who spent the most, top categories, biggest spend, budgets and subscriptions. Open it any time from Home or Insights; switch months with the arrows. |
+| **Insights** | The **Insights** tab: spending by category, by family member and by payment method, the last 6 months, and income vs spending. The charts are interactive: tap a donut slice or a category to see its amount, drag along the 6-month line, tap a month's bars. |
+| **Monthly report** | A notification on the 1st of every month. The report is a set of swipeable cards: total and change from last month, who spent the most, top categories, biggest spend, budgets and subscriptions. Open it any time from Home or Insights; switch months with the arrows. Tap the PDF icon to save the month as a PDF. |
 | **Mine / Family** | In a family, the toggle on Home, Insights and All transactions switches between your own entries and the whole family's. |
 
 ### Family
 | Feature | How to use it |
 |---|---|
 | **Start a family** | **Settings › Family** › **Create family**. You become the **Owner**. |
-| **Invite** | **Family › Invite someone** › **Create code**. The 6-character code works for 48 hours. Share it on WhatsApp. |
-| **Join** | **Settings › Family › Join with a code**. An Owner or Admin then approves the request. |
+| **Invite** | **Settings › Family** shows your family's code. It stays the same, so you can share it again and again. Tap **Send on WhatsApp** to send a link. **New code** makes a fresh one; the old code and links stop working. |
+| **Join** | Tap the invite link (sign in or create an account first if asked), or type the code in **Settings › Family › Join with a code**. Choose whether to share all your earlier entries, only this month's, or none. |
+| **Approval** | By default an Owner or Admin approves each person who joins. Turn on **Join without approval** to let people with the code in at once. |
 | **Roles** | **Owner** (everything), **Admin** (invite, approve, manage budgets and bills), **Member** (add and share entries), **Viewer** (view only). Tap a member to change their role or remove them. |
 | **Limits** | One family per person, up to 15 members. Each entry is shared with the family or kept **Only me**. **Paid by** records a payment made by another member. |
 
@@ -76,6 +80,7 @@ Requires Android 8.1 or newer.
 | **Backup and restore** | **Settings › Back up to a file** saves everything to one file. **Restore from a backup** adds it back; nothing already there is deleted or duplicated. |
 | **Spreadsheet** | **Settings › Export spreadsheet** gives a CSV file for Excel or Google Sheets. |
 | **Delete account** | **Settings › Delete account** removes your sign-in, your family membership and your data on the phone. |
+| **Updates** | When a newer version is published on the project's GitHub Releases page, Home shows a banner with a link to it. |
 | **About & licences** | **Settings › About & licences** shows the app version, its licence and the open-source libraries it uses. |
 
 ---
@@ -136,6 +141,20 @@ You build your own copy of the app. The first time takes about 30 to 45 minutes.
    [`firestore.rules`](firestore.rules) from this repository and click **Publish**.
    Without these rules the family features won't work, and test-mode rules would let anyone read your data.
 
+### Step 4b: Turn on invite links (optional, free)
+Invite links like `https://your-project-id.web.app/join/K7P2QX` need a tiny web page on Firebase
+Hosting (free plan). Without it, people can still join by typing the code.
+1. Install Node.js, then the Firebase tools: `npm install -g firebase-tools`.
+2. In the project folder run `firebase login`, then
+   `firebase deploy --only hosting --project your-project-id`
+   (your project id is in `app/google-services.json` as `project_id`).
+3. In `hosting/public/join.html`, set `APK_URL` to the page where you publish your APK
+   (your GitHub repository's Releases page).
+4. To make links open the app directly (instead of the web page with an **Open in the app** button),
+   put your signing key's SHA-256 fingerprint in `hosting/public/.well-known/assetlinks.json` and deploy
+   again. Get it in Android Studio: **Gradle › app › Tasks › android › signingReport** (or
+   `./gradlew signingReport`); use the fingerprint of the key you build the APK with (debug or release).
+
 ### Step 5: Try it on your phone
 1. On the phone, open **Settings › About phone** and tap **Build number** 7 times to unlock Developer
    options. Then turn on **USB debugging** in Developer options.
@@ -176,11 +195,17 @@ You build your own copy of the app. The first time takes about 30 to 45 minutes.
 
 ### Updating
 Get the latest code (`git pull`), build a new APK the same way and install it over the old one. Your
-data stays. A release APK must be signed with the same key as before.
+data stays. A release APK must be signed with the same key as before. If `firestore.rules` changed, paste
+it into the Firebase console and **Publish** again.
+
+To let everyone's app tell them about an update, publish the APK as a GitHub Release whose tag is the
+new `versionName` (for example `v0.2.0`). Forks: set `REPO` in
+`app/src/main/java/app/project/expenseapp/util/UpdateCheck.kt` to your own repository.
 
 ### Changing the package name (optional)
 To make your own variant, change `applicationId` in `app/build.gradle.kts`, register that package name in
-Firebase (Step 2) and download a new `google-services.json`.
+Firebase (Step 2) and download a new `google-services.json`. Also change `package_name` in
+`hosting/public/.well-known/assetlinks.json` and `PACKAGE` in `hosting/public/join.html`.
 
 ---
 

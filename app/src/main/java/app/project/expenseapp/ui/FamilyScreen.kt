@@ -19,8 +19,16 @@ package app.project.expenseapp.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.LaunchedEffect
+import app.project.expenseapp.family.InviteLinks
+import app.project.expenseapp.family.SharePast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,6 +101,15 @@ fun FamilyScreen(vm: MainViewModel, onBack: () -> Unit) {
     val family by vm.family.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
 
+    val pendingInvite by vm.pendingInvite.collectAsStateWithLifecycle()
+    // Opened from an invite link while already in (or waiting for) a family: say so once.
+    LaunchedEffect(pendingInvite, family) {
+        if (pendingInvite != null && (family is FamilyState.Active || family is FamilyState.Pending)) {
+            vm.dismissPendingInvite()
+            vm.showMessage("You're already in a family. Leave it first to join another one.")
+        }
+    }
+
     when (val f = family) {
         FamilyState.Loading -> Column(Modifier.fillMaxSize()) {
             ScreenTitle("Family", onBack = onBack)
@@ -118,6 +135,9 @@ fun FamilyScreen(vm: MainViewModel, onBack: () -> Unit) {
 private fun NoFamily(vm: MainViewModel, busy: Boolean, onBack: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
+    var sharePast by remember { mutableStateOf(SharePast.ALL) }
+    val pendingInvite by vm.pendingInvite.collectAsStateWithLifecycle()
+    pendingInvite?.let { JoinFromLinkDialog(vm, it, busy) }
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(bottom = 48.dp)) {
         item { ScreenTitle("Family", subtitle = "Share expenses with up to ${FamilyPermissions.MAX_MEMBERS} people", onBack = onBack) }
         item {
@@ -147,7 +167,7 @@ private fun NoFamily(vm: MainViewModel, busy: Boolean, onBack: () -> Unit) {
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text("Join with a code", style = MaterialTheme.typography.titleMedium)
-                            Text("Ask a family admin for an invite code.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Ask a family admin for the family code, or tap their invite link.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     OutlinedTextField(
@@ -158,9 +178,10 @@ private fun NoFamily(vm: MainViewModel, busy: Boolean, onBack: () -> Unit) {
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                         shape = MaterialTheme.shapes.medium, colors = fieldColors(), modifier = Modifier.fillMaxWidth(),
                     )
+                    SharePastChoice(sharePast) { sharePast = it }
                     GradientButton(
-                        "Send join request",
-                        onClick = { vm.joinFamily(code) },
+                        "Join",
+                        onClick = { vm.joinFamily(code, sharePast) },
                         enabled = code.length == FamilyRepository.CODE_LENGTH,
                         busy = busy,
                     )
@@ -185,14 +206,17 @@ private fun ActiveFamily(vm: MainViewModel, f: FamilyState.Active, busy: Boolean
     val context = LocalContext.current
     val familyTxns by vm.familyTransactions.collectAsStateWithLifecycle()
     val myRole = f.me.role
-    var inviteOpen by remember { mutableStateOf(false) }
-    var inviteLabel by remember { mutableStateOf("") }
-    var shownCode by remember { mutableStateOf<String?>(null) }
+    var confirmReset by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<FamilyMember?>(null) }
     var editProfile by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+
+    // Owners and admins: make the family's permanent code the first time it's needed.
+    LaunchedEffect(f.familyId, f.inviteCode, myRole) {
+        if (f.inviteCode == null && FamilyPermissions.canInvite(myRole, 0)) vm.ensureInviteCode()
+    }
 
     val monthStart = remember { startOfMonth(System.currentTimeMillis()) }
     val spentBy = remember(familyTxns) { Totals.byPayer(familyTxns.filter { it.timestamp >= monthStart }) }
@@ -214,11 +238,12 @@ private fun ActiveFamily(vm: MainViewModel, f: FamilyState.Active, busy: Boolean
                     .padding(horizontal = 16.dp)
                     .clip(MaterialTheme.shapes.extraLarge)
                     .background(HeroBrush)
+                    .heroPattern()
                     .padding(20.dp),
             ) {
                 val ink = Color(0xFF1E0E02)
                 Text("Household spending this month", color = ink.copy(alpha = 0.75f), style = MaterialTheme.typography.labelLarge)
-                FitText(Money.format(householdTotal), MaterialTheme.typography.displaySmall, ink)
+                FitText(masked(Money.format(countUp(householdTotal))), MaterialTheme.typography.displaySmall, ink)
                 Text(
                     "Each entry counted once, whoever paid.",
                     color = ink.copy(alpha = 0.75f),
@@ -228,13 +253,7 @@ private fun ActiveFamily(vm: MainViewModel, f: FamilyState.Active, busy: Boolean
         }
 
         if (FamilyPermissions.canInvite(myRole, f.memberCount)) {
-            item {
-                Banner(
-                    Icons.Rounded.GroupAdd, Palette.Mint, "Invite someone",
-                    "Creates a one-time code, valid 48 hours. You approve them after they use it.",
-                    "Invite", { inviteOpen = true },
-                )
-            }
+            item { InviteCard(vm, f, busy, onReset = { confirmReset = true }) }
         } else if (FamilyPermissions.canInvite(myRole, 0)) {
             item {
                 Text(
@@ -330,64 +349,18 @@ private fun ActiveFamily(vm: MainViewModel, f: FamilyState.Active, busy: Boolean
         }
     }
 
-    if (inviteOpen) {
+    if (confirmReset) {
         AlertDialog(
-            onDismissRequest = { inviteOpen = false },
-            title = { Text("Invite someone") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Who is it for? This only helps you recognise the request.")
-                    OutlinedTextField(
-                        value = inviteLabel, onValueChange = { inviteLabel = it },
-                        label = { Text("Name or phone (optional)") }, singleLine = true,
-                        shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Make a new code?") },
+            text = { Text("The current code and every link already sent stop working. Members already in the family stay.") },
             confirmButton = {
                 TextButton(onClick = {
-                    inviteOpen = false
-                    vm.createInvite(inviteLabel) { shownCode = it }
-                    inviteLabel = ""
-                }) { Text("Create code") }
+                    confirmReset = false
+                    vm.resetInviteCode()
+                }) { Text("New code") }
             },
-            dismissButton = { TextButton(onClick = { inviteOpen = false }) { Text("Cancel") } },
-        )
-    }
-
-    shownCode?.let { code ->
-        AlertDialog(
-            onDismissRequest = { shownCode = null },
-            title = { Text("Invite code") },
-            text = {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        code.chunked(3).joinToString(" "),
-                        fontSize = 36.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 4.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        "Works once, for 48 hours. They enter it in Settings > Family > Join with a code, then you approve them here.",
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    shareInvite(context, f.name, code)
-                    shownCode = null
-                }) { Text("Share") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    copyToClipboard(context, code)
-                    shownCode = null
-                }) { Text("Copy") }
-            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
         )
     }
 
@@ -543,14 +516,112 @@ private fun RoleChip(role: String) {
     }
 }
 
-private fun shareInvite(context: Context, familyName: String, code: String) {
-    val text = "Join \"$familyName\" on Family Expenses. Open the app > Settings > Family > Join with a code, " +
-        "and enter: $code (works once, for 48 hours)."
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, text)
+/** The family's permanent code, with WhatsApp / share / copy, reset and the approval setting. */
+@Composable
+private fun InviteCard(vm: MainViewModel, f: FamilyState.Active, busy: Boolean, onReset: () -> Unit) {
+    val context = LocalContext.current
+    val code = f.inviteCode
+    SoftCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconTile(Icons.Rounded.GroupAdd, Palette.Mint)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Invite people", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "One code for your family. It keeps working until you make a new one.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Text(
+                code?.chunked(3)?.joinToString(" ") ?: "Making your code…",
+                fontSize = if (code != null) 34.sp else 16.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = if (code != null) 4.sp else 0.sp,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (code != null) {
+                GradientButton("Send on WhatsApp", onClick = { InviteLinks.shareToWhatsApp(context, f.name, code) })
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconPill(Icons.Rounded.Share, "Share link", false, Palette.Tangerine) { InviteLinks.share(context, f.name, code) }
+                    IconPill(Icons.Rounded.ContentCopy, "Copy", false, Palette.Tangerine) {
+                        copyToClipboard(context, InviteLinks.shareText(f.name, code))
+                        vm.showMessage("Invite copied")
+                    }
+                    IconPill(Icons.Rounded.Refresh, "New code", false, Palette.Tangerine) { if (!busy) onReset() }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Join without approval", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (f.autoApprove) "Anyone with the code or link joins at once. Turn off if the link gets forwarded."
+                        else "You approve each person who uses the code or link.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(checked = f.autoApprove, onCheckedChange = { vm.setAutoApprove(it) }, enabled = !busy && code != null)
+            }
+        }
     }
-    context.startActivity(Intent.createChooser(intent, "Share invite code"))
+}
+
+/** Which earlier entries to share when joining. */
+@Composable
+private fun SharePastChoice(selected: String, onSelect: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Share my earlier entries with the family", style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconPill(null, "All", selected == SharePast.ALL, Palette.Tangerine) { onSelect(SharePast.ALL) }
+            IconPill(null, "This month", selected == SharePast.MONTH, Palette.Tangerine) { onSelect(SharePast.MONTH) }
+            IconPill(null, "None", selected == SharePast.NONE, Palette.Tangerine) { onSelect(SharePast.NONE) }
+        }
+        Text(
+            "Entries you don't share stay \"Only me\". Entries already marked \"Only me\" are never shared.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Opened from an invite link: confirm the family, choose what to share, join. */
+@Composable
+private fun JoinFromLinkDialog(vm: MainViewModel, code: String, busy: Boolean) {
+    var familyName by remember(code) { mutableStateOf<String?>(null) }
+    var problem by remember(code) { mutableStateOf<String?>(null) }
+    var sharePast by remember(code) { mutableStateOf(SharePast.ALL) }
+    LaunchedEffect(code) {
+        vm.familyNameForCode(code)
+            .onSuccess { name -> if (name == null) problem = "This invite no longer works. Ask the family for their current link." else familyName = name }
+            .onFailure { e -> problem = e.message ?: "Couldn't check the invite. Check your internet connection." }
+    }
+    AlertDialog(
+        onDismissRequest = { vm.dismissPendingInvite() },
+        title = { Text(familyName?.let { "Join $it?" } ?: "Family invite") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when {
+                    problem != null -> Text(problem!!)
+                    familyName == null -> Text("Checking the invite…")
+                    else -> SharePastChoice(sharePast) { sharePast = it }
+                }
+            }
+        },
+        confirmButton = {
+            if (familyName != null && problem == null) {
+                TextButton(onClick = { vm.joinFamily(code, sharePast) }, enabled = !busy) { Text("Join", fontWeight = FontWeight.Bold) }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { vm.dismissPendingInvite() }) { Text(if (problem != null) "OK" else "Not now") }
+        },
+    )
 }
 
 private fun copyToClipboard(context: Context, code: String) {

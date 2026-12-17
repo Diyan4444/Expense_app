@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Eco
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.HourglassTop
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.rounded.LocalGroceryStore
 import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Redeem
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Savings
@@ -94,6 +96,16 @@ object CategoryStyle {
         "Gift received" to CategoryLook(Icons.Rounded.Redeem, Palette.Pink),
         "Pocket money" to CategoryLook(Icons.Rounded.AccountBalanceWallet, Palette.Amber),
         Categories.OTHER_INCOME to CategoryLook(Icons.Rounded.Payments, Palette.Mint),
+        Categories.PAID_BACK to CategoryLook(Icons.Rounded.People, Palette.Mint),
+        "Reimbursement" to CategoryLook(Icons.Rounded.Payments, Palette.Teal),
+        "Cashback" to CategoryLook(Icons.Rounded.Redeem, Palette.Amber),
+        "Deposit returned" to CategoryLook(Icons.Rounded.Savings, Palette.Teal),
+        "Stipend" to CategoryLook(Icons.Rounded.School, Palette.Mint),
+        "Investments" to CategoryLook(Icons.Rounded.Savings, Palette.Lime),
+        "Sold something" to CategoryLook(Icons.Rounded.Storefront, Palette.Coral),
+        "Prize & scholarship" to CategoryLook(Icons.Rounded.EmojiEvents, Palette.Amber),
+        Categories.SELF_TRANSFER to CategoryLook(Icons.Rounded.SwapHoriz, Palette.Sand),
+        Categories.BORROWED to CategoryLook(Icons.Rounded.AccountBalance, Palette.Sand),
     )
 
     val PendingLook = CategoryLook(Icons.Rounded.HourglassTop, Palette.Amber)
@@ -132,20 +144,7 @@ object CategoryStyle {
         else -> "Other"
     }
 
-    /**
-     * True if [query] matches the category (including other words for it, so "petrol" finds Fuel),
-     * a tag, the note, who was paid, the payment method, or the rupee amount.
-     */
-    fun matches(txn: TransactionEntity, query: String): Boolean {
-        val q = query.trim().lowercase()
-        if (q.isEmpty()) return true
-        val resolvedQuery = Categories.resolve(q).lowercase()
-        val category = categoryOf(txn).lowercase()
-        return category.contains(q) || category == resolvedQuery ||
-            txn.tags.lowercase().contains(q) ||
-            txn.note.lowercase().contains(q) ||
-            (txn.counterparty?.lowercase()?.contains(q) == true) ||
-            methodLabel(txn.method).lowercase() == q ||
-            (txn.amountPaise / 100).toString() == q
-    }
+    /** True if [query] matches [txn]; see [app.project.expenseapp.data.Search] for what it understands. */
+    fun matches(txn: TransactionEntity, query: String): Boolean =
+        app.project.expenseapp.data.Search.matches(txn, app.project.expenseapp.data.Search.parse(query))
 }

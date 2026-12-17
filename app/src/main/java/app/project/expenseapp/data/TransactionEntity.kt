@@ -113,6 +113,11 @@ data class TransactionEntity(
     // ---------- v4 ----------
     /** "" = counted on its date. [Spread.YEARLY] = a yearly payment counted as 1/12 in every month of its year. */
     val spread: String = "",
+    // ---------- v5 ----------
+    /** "Paid for someone": who owes me for this expense (free text, e.g. "Ravi, Amit"). */
+    val owedBy: String? = null,
+    /** How much of this expense they owe me, in paise. 0 = nobody owes me. */
+    val owedPaise: Long = 0,
 )
 
 /** Family member who paid (or received) this entry. Kept outside the class so Room ignores it. */

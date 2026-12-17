@@ -17,6 +17,16 @@
 package app.project.expenseapp.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import app.project.expenseapp.data.Search as TxnSearch
+import app.project.expenseapp.data.Tags
+import app.project.expenseapp.data.Totals
+import app.project.expenseapp.data.TxnType
+import app.project.expenseapp.util.Money
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -102,12 +112,24 @@ fun AllTransactionsScreen(vm: MainViewModel, onOpen: (Long) -> Unit, onBack: () 
 
     var query by rememberSaveable { mutableStateOf("") }
     var day by rememberSaveable { mutableLongStateOf(0L) } // 0 = any day
+    var direction by rememberSaveable { mutableStateOf("") } // "" = both, else TxnType
+    val recentSearches by vm.recentSearches.collectAsStateWithLifecycle()
+    // Remember the search when leaving the screen.
+    val latestQuery = rememberUpdatedState(query)
+    DisposableEffect(Unit) { onDispose { vm.rememberSearch(latestQuery.value) } }
     var page by rememberSaveable { mutableIntStateOf(1) }
     var showCalendar by remember { mutableStateOf(false) }
 
-    val filtered = remember(list, query, day) {
-        list.filter { (day == 0L || startOfDay(it.timestamp) == day) && CategoryStyle.matches(it, query) }
+    val parsed = remember(query) { TxnSearch.parse(query) }
+    val filtered = remember(list, parsed, day, direction) {
+        list.filter {
+            (day == 0L || startOfDay(it.timestamp) == day) &&
+                (direction.isEmpty() || it.type == direction) &&
+                TxnSearch.matches(it, parsed)
+        }
     }
+    val popularTags = remember(list) { Tags.popular(list) }
+    val filtering = !parsed.isEmpty || day != 0L || direction.isNotEmpty()
     val (pageItems, pages) = remember(filtered, page) { pageOf(filtered, page) }
     val current = page.coerceIn(1, pages)
     val grouped = remember(pageItems) { pageItems.groupBy { startOfDay(it.timestamp) } }
@@ -130,8 +152,50 @@ fun AllTransactionsScreen(vm: MainViewModel, onOpen: (Long) -> Unit, onBack: () 
         item {
             SearchField(query, onChange = { query = it; page = 1 }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         }
+        if (query.isEmpty() && recentSearches.isNotEmpty()) {
+            item {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.History, contentDescription = "Recent searches", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    recentSearches.forEach { r -> IconPill(null, r, false, Palette.Tangerine) { query = r; page = 1 } }
+                    TextButton(onClick = { vm.clearSearches() }) { Text("Clear") }
+                }
+            }
+        }
+        if (popularTags.isNotEmpty()) {
+            item {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    popularTags.forEach { tag ->
+                        val on = tag in parsed.tags
+                        IconPill(null, "#$tag", on, Palette.Mint) {
+                            query = if (on) {
+                                query.split(Regex("""\s+""")).filterNot { it.equals("#$tag", ignoreCase = true) }.joinToString(" ")
+                            } else {
+                                (query.trim() + " #$tag").trim()
+                            }
+                            page = 1
+                        }
+                    }
+                }
+            }
+        }
         item {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                IconPill(null, "Money out", direction == TxnType.DEBIT, Palette.Tangerine) {
+                    direction = if (direction == TxnType.DEBIT) "" else TxnType.DEBIT; page = 1
+                }
+                IconPill(null, "Money in", direction == TxnType.CREDIT, Palette.Tangerine) {
+                    direction = if (direction == TxnType.CREDIT) "" else TxnType.CREDIT; page = 1
+                }
                 if (day == 0L) {
                     IconPill(Icons.Rounded.CalendarMonth, "Pick a day", false, Palette.Tangerine) { showCalendar = true }
                 } else {
@@ -143,12 +207,29 @@ fun AllTransactionsScreen(vm: MainViewModel, onOpen: (Long) -> Unit, onBack: () 
             }
         }
 
+        if (filtering && filtered.isNotEmpty()) {
+            item {
+                val out = Totals.spent(filtered)
+                val inn = Totals.income(filtered)
+                Text(
+                    buildString {
+                        append("These entries: ")
+                        append(Money.format(out)).append(" spent")
+                        if (inn > 0) append(" · ").append(Money.format(inn)).append(" income")
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
+        }
+
         if (filtered.isEmpty()) {
             item {
                 EmptyState(
                     icon = Icons.Rounded.Search,
                     title = if (list.isEmpty()) "Nothing logged yet" else "No matches",
-                    text = if (list.isEmpty()) "Entries show up here as they're logged." else "Try another word or another day.",
+                    text = if (list.isEmpty()) "Entries show up here as they're logged." else "Try another word, tag or day. You can also search >500, <200, #tag or a month like march.",
                 )
             }
         }

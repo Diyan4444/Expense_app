@@ -30,7 +30,7 @@ class BackupFormatException(message: String) : Exception(message)
 
 object BackupFormat {
     const val APP = "family-expenses"
-    const val VERSION = 4
+    const val VERSION = 5
     private val SUPPORTED = 2..VERSION
 
     fun encode(data: BackupData, exportedAt: Long): String = JSONObject()
@@ -84,6 +84,7 @@ object BackupFormat {
         .put("paidBy", paidBy ?: JSONObject.NULL).put("refundOf", refundOf ?: JSONObject.NULL)
         .put("commitmentUuid", commitmentUuid ?: JSONObject.NULL).put("updatedAt", updatedAt)
         .put("deletedAt", deletedAt ?: JSONObject.NULL).put("history", history).put("spread", spread)
+        .put("owedBy", owedBy ?: JSONObject.NULL).put("owedPaise", owedPaise)
 
     private fun JSONObject.toTransaction(owner: String): TransactionEntity {
         val amount = getLong("amountPaise")
@@ -115,6 +116,8 @@ object BackupFormat {
             commitmentUuid = str("commitmentUuid"),
             history = optString("history", "[]"),
             spread = optString("spread", ""),
+            owedBy = str("owedBy"),
+            owedPaise = optLong("owedPaise", 0L).coerceIn(0L, amount),
         )
     }
 

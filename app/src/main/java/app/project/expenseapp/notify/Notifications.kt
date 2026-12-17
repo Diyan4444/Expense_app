@@ -83,6 +83,10 @@ object Notifications {
                 "${bill.title} paid: ${Money.format(txn.amountPaise)}" to "Matched to your bill and marked paid. Tap to check."
             bill != null ->
                 "${bill.title} received: ${Money.format(txn.amountPaise)}" to "Matched to your expected income. Tap to check."
+            result.paybackFor != null -> {
+                val forWhat = result.paybackFor.note.ifBlank { result.paybackFor.category }
+                "${Money.format(txn.amountPaise)}$who: paid back?" to "Looks like money back for $forWhat. Tap to confirm."
+            }
             result.rememberedCategory != null && dup == null ->
                 "${result.rememberedCategory}: ${Money.format(txn.amountPaise)}$who" to "Filled in like last time. Tap to change it."
             dup != null ->

@@ -16,6 +16,19 @@
 
 package app.project.expenseapp.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import app.project.expenseapp.data.ReportPdf
+import app.project.expenseapp.data.Spread
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -90,6 +103,25 @@ fun MonthlyReportScreen(vm: MainViewModel, onBack: () -> Unit) {
     var monthStart by rememberSaveable { mutableLongStateOf(MonthlyReport.lastFinishedMonthStart(System.currentTimeMillis())) }
     val report = remember(list, budgets, bills, monthStart) { MonthlyReport.build(list, monthStart, budgets, bills) }
     val monthName = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(monthStart))
+    val context = LocalContext.current
+    val coroutines = rememberCoroutineScope()
+    val savePdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        if (uri != null) {
+            val title = (if (inFamily) "Family report " else "Report ") + monthName
+            val entries = Spread.forMonth(list, monthStart)
+            coroutines.launch {
+                val message = try {
+                    val count = withContext(Dispatchers.IO) {
+                        ReportPdf.write(context, uri, title, report, entries) { uid -> names[uid] ?: "Former member" }
+                    }
+                    "PDF saved with $count entries"
+                } catch (e: Exception) {
+                    "Couldn't save the PDF: ${e.message ?: "unknown error"}"
+                }
+                vm.showMessage(message)
+            }
+        }
+    }
     val isCurrent = monthStart == currentMonth
     fun nameOf(uid: String) = if (uid == user?.uid) "You" else names[uid] ?: "Former member"
 
@@ -105,7 +137,11 @@ fun MonthlyReportScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle(if (inFamily) "Family report" else "Monthly report", onBack = onBack)
+        ScreenTitle(if (inFamily) "Family report" else "Monthly report", onBack = onBack) {
+            IconButton(onClick = { savePdf.launch("Report ${monthName}.pdf") }) {
+                Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Save as PDF")
+            }
+        }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
             verticalAlignment = Alignment.CenterVertically,
@@ -132,7 +168,18 @@ fun MonthlyReportScreen(vm: MainViewModel, onBack: () -> Unit) {
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
             pageSpacing = 12.dp,
             key = { "$monthStart-$it" },
-        ) { page -> pages[page]() }
+        ) { page ->
+            // Cards shrink and fade a little as they slide away, so swiping feels like flipping stories.
+            Box(
+                Modifier.graphicsLayer {
+                    val offset = kotlin.math.abs((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
+                    val scale = 1f - 0.08f * offset
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = 1f - 0.35f * offset
+                },
+            ) { pages[page]() }
+        }
 
         Row(
             Modifier.fillMaxWidth().padding(vertical = 14.dp),
@@ -140,10 +187,12 @@ fun MonthlyReportScreen(vm: MainViewModel, onBack: () -> Unit) {
         ) {
             repeat(pages.size) { i ->
                 val selected = pagerState.currentPage == i
+                val dot by animateDpAsState(if (selected) 22.dp else 7.dp, tween(Motion.MEDIUM, easing = Motion.Emphasized), label = "dot")
                 Box(
                     Modifier
                         .padding(horizontal = 4.dp)
-                        .size(if (selected) 10.dp else 7.dp)
+                        .height(7.dp)
+                        .width(dot)
                         .clip(CircleShape)
                         .background(if (selected) Palette.Tangerine else MaterialTheme.colorScheme.outline),
                 )
@@ -161,6 +210,7 @@ private fun StoryCard(color: Color, eyebrow: String, title: String, content: @Co
             .fillMaxSize()
             .clip(MaterialTheme.shapes.extraLarge)
             .background(color)
+            .storyPattern(title.hashCode())
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
     ) {

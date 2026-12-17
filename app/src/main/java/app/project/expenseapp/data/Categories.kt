@@ -30,12 +30,37 @@ object Categories {
         "EMI & Loans", "Insurance", "Entertainment", "Travel", "Gifts", "Personal care", OTHER_EXPENSE,
     )
 
-    val INCOME = listOf(
-        "Salary", "Business", "Freelance", "Interest", "Rent received", "Refund", "Gift received",
-        "Pocket money", OTHER_INCOME,
+    const val PAID_BACK = "Paid back to me"
+    const val REFUND = "Refund"
+    const val SELF_TRANSFER = "Self-transfer"
+    const val BORROWED = "Borrowed money"
+
+    /** Money coming back: lowers spending, never counts as income. */
+    val MONEY_BACK = listOf(PAID_BACK, REFUND, "Reimbursement", "Cashback", "Deposit returned")
+
+    /** Real income. */
+    val EARNINGS = listOf(
+        "Salary", "Stipend", "Pocket money", "Business", "Freelance", "Interest", "Investments",
+        "Rent received", "Gift received", "Sold something", "Prize & scholarship", OTHER_INCOME,
+    )
+
+    /** Money in that is neither income nor spending: moving my own money, or a loan I took. */
+    val NOT_COUNTED = listOf(SELF_TRANSFER, BORROWED)
+
+    /** Every money-in category, in the order the grid shows them. */
+    val INCOME = MONEY_BACK + EARNINGS + NOT_COUNTED
+
+    /** Money-in categories in labelled groups, for the category picker. */
+    val INCOME_GROUPS = listOf(
+        "Money coming back (lowers your spending)" to MONEY_BACK,
+        "Income" to EARNINGS,
+        "Not counted (own money, loans)" to NOT_COUNTED,
     )
 
     fun forType(type: String): List<String> = if (type == TxnType.CREDIT) INCOME else EXPENSE
+
+    fun isMoneyBack(category: String) = resolve(category) in MONEY_BACK
+    fun isNotCounted(category: String) = resolve(category) in NOT_COUNTED
 
     /** Other words people use, mapped to one category. Used for search and for older entries. */
     private val synonyms: Map<String, String> = mapOf(
@@ -66,6 +91,11 @@ object Categories {
         "rickshaw" to "Transport", "rapido" to "Transport", "fuel" to "Fuel",
         "rent" to "Rent", "wifi bill" to "Bills & Utilities", "ott" to "Entertainment",
         "office" to "Salary",
+        "paid back" to PAID_BACK, "payback" to PAID_BACK, "returned" to PAID_BACK, "repaid" to PAID_BACK,
+        "reimbursed" to "Reimbursement", "cash back" to "Cashback", "deposit" to "Deposit returned",
+        "self transfer" to SELF_TRANSFER, "own account" to SELF_TRANSFER, "borrowed" to BORROWED,
+        "scholarship" to "Prize & scholarship", "prize" to "Prize & scholarship", "dividend" to "Investments",
+        "stipend" to "Stipend", "sold" to "Sold something",
     )
 
     /** The known category [raw] means (by name or synonym), or null if it isn't one. */

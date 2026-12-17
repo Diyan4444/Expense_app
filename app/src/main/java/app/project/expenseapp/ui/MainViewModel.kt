@@ -31,12 +31,19 @@ import app.project.expenseapp.data.Frequency
 import app.project.expenseapp.data.TransactionEntity
 import app.project.expenseapp.data.TransactionRepository
 import app.project.expenseapp.data.TxnType
+import app.project.expenseapp.data.Categories
+import app.project.expenseapp.data.Totals
+import app.project.expenseapp.data.TxnStatus
 import app.project.expenseapp.family.FamilyError
 import app.project.expenseapp.family.FamilyMember
+import app.project.expenseapp.family.FamilyPermissions
 import app.project.expenseapp.family.FamilyPrefs
 import app.project.expenseapp.family.FamilyRepository
 import app.project.expenseapp.family.FamilyState
 import app.project.expenseapp.family.FamilySync
+import app.project.expenseapp.family.InviteLinks
+import app.project.expenseapp.family.SharePast
+import app.project.expenseapp.util.UpdateCheck
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -84,6 +91,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val message: StateFlow<UiMessage?> = _message.asStateFlow()
     fun consumeMessage() { _message.value = null }
     private fun say(text: String) { _message.value = UiMessage(text) }
+    fun showMessage(text: String) = say(text)
 
     /** True while a save / mark-paid is running, so a double tap can't create two entries. */
     private val _busy = MutableStateFlow(false)
@@ -143,6 +151,75 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val commitments: StateFlow<List<CommitmentEntity>> = planningOwner
         .flatMapLatest { o -> if (o == null) flowOf(emptyList()) else repo.observeCommitments(o) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // ---------- Search ----------
+
+    private val searchPrefs = app.getSharedPreferences("search", Context.MODE_PRIVATE)
+    private val _recentSearches = MutableStateFlow(
+        searchPrefs.getString("recent", "").orEmpty().split('\n').filter { it.isNotBlank() },
+    )
+    /** Last searches, newest first (at most 6). */
+    val recentSearches: StateFlow<List<String>> = _recentSearches.asStateFlow()
+
+    fun rememberSearch(query: String) {
+        val q = query.trim()
+        if (q.length < 2) return
+        val updated = (listOf(q) + _recentSearches.value.filterNot { it.equals(q, ignoreCase = true) }).take(6)
+        _recentSearches.value = updated
+        searchPrefs.edit().putString("recent", updated.joinToString("\n")).apply()
+    }
+
+    fun clearSearches() {
+        _recentSearches.value = emptyList()
+        searchPrefs.edit().remove("recent").apply()
+    }
+
+    /** Entries the family server refused; shown on Home with a Retry button. */
+    val unsynced: StateFlow<Set<String>> = FamilySync.unsynced
+
+    fun retrySync() {
+        val uid = uid() ?: return
+        val ids = unsynced.value
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            repo.repush(uid, ids)
+            say("Trying again…")
+        }
+    }
+
+    // ---------- Update check ----------
+
+    private val _update = MutableStateFlow<UpdateCheck.Update?>(null)
+    /** A newer version on GitHub Releases, if there is one. */
+    val update: StateFlow<UpdateCheck.Update?> = _update.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val current = runCatching {
+                app.packageManager.getPackageInfo(app.packageName, 0).versionName
+            }.getOrNull() ?: return@launch
+            _update.value = UpdateCheck.newer(app, current)
+        }
+    }
+
+    fun dismissUpdate() { _update.value = null }
+
+    // ---------- Hide amounts ----------
+
+    private val _hideAmounts = MutableStateFlow(searchPrefs.getBoolean("hide_amounts", false))
+    /** Money figures on Home, cards and charts are masked while this is on. */
+    val hideAmounts: StateFlow<Boolean> = _hideAmounts.asStateFlow()
+
+    fun toggleHideAmounts() {
+        val on = !_hideAmounts.value
+        _hideAmounts.value = on
+        searchPrefs.edit().putBoolean("hide_amounts", on).apply()
+    }
+
+    /** Entries I paid for someone, with how much is still owed (oldest first). */
+    val owedToMe: StateFlow<List<Pair<TransactionEntity, Long>>> = myTransactions
+        .map { Totals.owedToMe(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** uid -> display name, for "Paid by" and per-member charts. */
@@ -305,6 +382,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return repo.recentExpenses(uid, System.currentTimeMillis() - 120L * 24 * 60 * 60 * 1000)
     }
 
+    suspend fun byUuid(uuid: String): TransactionEntity? {
+        val uid = uid() ?: return null
+        return repo.byUuid(uid, uuid)
+    }
+
+    /** "Got it back": logs the money coming back, linked to the expense, so it leaves "Owed to you". */
+    fun settleOwed(original: TransactionEntity, amountPaise: Long, method: String) {
+        val uid = uid() ?: return
+        if (amountPaise <= 0) return
+        guarded {
+            repo.save(
+                TransactionEntity(
+                    userId = uid,
+                    amountPaise = amountPaise,
+                    type = TxnType.CREDIT,
+                    method = method,
+                    timestamp = System.currentTimeMillis(),
+                    category = Categories.PAID_BACK,
+                    refundOf = original.uuid,
+                    counterparty = original.owedBy,
+                    note = "Paid back: " + original.note.ifBlank { Categories.resolve(original.category) },
+                    status = TxnStatus.COMPLETE,
+                    visibility = original.visibility,
+                ),
+                uid,
+                myName(),
+            )
+            say("Marked as paid back")
+        }
+    }
+
     /** Can this account edit [txn]? Its own entries always; others' only as owner/admin. */
     fun canEdit(txn: TransactionEntity): Boolean {
         val me = uid() ?: return false
@@ -340,6 +448,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 say(if (txn.type == TxnType.DEBIT) "Saved. Next payment added under Bills." else "Saved. Next one added under Expected income.")
             }
             onDone()
+        }
+    }
+
+    /** "Not an expense": hidden from every total and list, so say so and offer Undo. */
+    fun markNotExpense(ignored: app.project.expenseapp.data.TransactionEntity, before: app.project.expenseapp.data.TransactionEntity, onDone: () -> Unit) {
+        val uid = uid() ?: return
+        guarded {
+            repo.save(ignored, uid, myName())
+            onDone()
+            _message.value = UiMessage("Marked as not an expense. It is not counted anywhere.", "Undo") {
+                viewModelScope.launch { repo.save(before, uid, myName()) }
+            }
         }
     }
 
@@ -403,8 +523,55 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Family actions ----------
 
-    fun createFamily(name: String) = familyAction("Family created") { u -> familyRepo.createFamily(u, name) }
-    fun joinFamily(code: String) = familyAction("Request sent. An admin needs to approve it.") { u -> familyRepo.joinWithCode(u, code) }
+    fun createFamily(name: String) {
+        FamilyPrefs.setSharePast(getApplication(), SharePast.ALL)
+        familyAction("Family created") { u -> familyRepo.createFamily(u, name) }
+    }
+
+    /** Joins with a code; [sharePast] decides which earlier entries go to the family. */
+    fun joinFamily(code: String, sharePast: String = SharePast.ALL) {
+        val u = user.value ?: return
+        FamilyPrefs.setSharePast(getApplication(), sharePast)
+        // Cleared first: the family screen must not mistake this join for an old invite link.
+        InviteLinks.setPending(getApplication(), null)
+        guarded {
+            try {
+                val joinedNow = familyRepo.joinWithCode(u, code)
+                say(if (joinedNow) "You joined the family" else "Request sent. An admin needs to approve it.")
+            } catch (e: Exception) {
+                say(e.message ?: "Something went wrong.")
+            }
+        }
+    }
+
+    /** Code from an invite link, waiting until this person can join. */
+    val pendingInvite: StateFlow<String?> = InviteLinks.pending(app)
+    fun dismissPendingInvite() = InviteLinks.setPending(getApplication(), null)
+
+    /** Family name behind a code, or null if it doesn't work (shown before joining from a link). */
+    suspend fun familyNameForCode(code: String): Result<String?> = runCatching { familyRepo.familyNameForCode(code) }
+
+    /** Makes the family's permanent code if it doesn't exist yet (owners and admins only). */
+    fun ensureInviteCode() {
+        val u = user.value ?: return
+        val f = activeFamily ?: return
+        if (f.inviteCode != null || !FamilyPermissions.canInvite(f.me.role, 0)) return
+        viewModelScope.launch {
+            try {
+                familyRepo.ensureInviteCode(u, f)
+            } catch (e: Exception) {
+                say(
+                    "Couldn't make the family code (${e.message ?: "unknown error"}). " +
+                        "If you just updated the app, publish the new firestore.rules in Firebase first.",
+                )
+            }
+        }
+    }
+
+    fun resetInviteCode() = activeAction("New code made. The old code and links no longer work.") { u, f -> familyRepo.resetInviteCode(u, f) }
+    fun setAutoApprove(on: Boolean) = activeAction(
+        if (on) "People with the code now join at once" else "New requests now need approval",
+    ) { _, f -> familyRepo.setAutoApprove(f, on) }
     fun cancelRequest() = familyAction("Request cancelled") { u ->
         (family.value as? FamilyState.Pending)?.let { familyRepo.cancelRequest(u, it.familyId) }
     }
@@ -417,19 +584,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun updateMyProfile(name: String, label: String) = activeAction("Profile updated") { u, f -> familyRepo.updateMyProfile(u, f, name, label) }
     fun leaveFamily() = activeAction("You left the family") { u, f -> familyRepo.leave(u, f) }
     fun deleteFamily() = activeAction("Family deleted") { u, f -> familyRepo.deleteFamily(u, f) }
-
-    /** Creates an invite and hands the code to [onCode] (to share). */
-    fun createInvite(label: String, onCode: (String) -> Unit) {
-        val u = user.value ?: return
-        val f = activeFamily ?: return
-        guarded {
-            try {
-                onCode(familyRepo.createInvite(u, f, label))
-            } catch (e: FamilyError) {
-                say(e.message ?: "Couldn't create the invite.")
-            }
-        }
-    }
 
     private fun familyAction(success: String, block: suspend (FirebaseUser) -> Unit) {
         val u = user.value ?: return

@@ -48,6 +48,23 @@ object Matching {
     }
 
     /**
+     * The expense a payment from [counterparty] most likely pays back: an entry I paid for someone
+     * whose name appears in the sender's name or UPI id, with at least [amountPaise] still owed.
+     * [open] is [Totals.owedToMe] (entry, amount still owed), oldest first; the oldest match wins.
+     */
+    fun paybackFor(counterparty: String?, amountPaise: Long, open: List<Pair<TransactionEntity, Long>>): TransactionEntity? {
+        val sender = nameWords(counterparty.orEmpty())
+        if (sender.isEmpty()) return null
+        return open.firstOrNull { (t, left) ->
+            amountPaise <= left && nameWords(t.owedBy.orEmpty()).any { it in sender }
+        }?.first
+    }
+
+    /** Lower-case name parts of 3+ letters: "RAVI KUMAR" and "ravi.kumar@okaxis" both give ravi, kumar. */
+    private fun nameWords(text: String): Set<String> =
+        text.lowercase().split(Regex("[^a-z]+")).filter { it.length >= 3 }.toSet()
+
+    /**
      * The bill (or recurring income) this payment most likely settles: same direction and exact
      * amount, due within the window. The closest due date wins.
      */

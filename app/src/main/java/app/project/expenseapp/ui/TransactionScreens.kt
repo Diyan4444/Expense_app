@@ -21,6 +21,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.ripple
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -47,6 +51,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Groups
@@ -59,6 +64,10 @@ import androidx.compose.material.icons.rounded.MarkEmailUnread
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
@@ -85,6 +94,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -99,6 +109,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.project.expenseapp.data.BudgetMath
 import app.project.expenseapp.data.Categories
+import app.project.expenseapp.data.Tags
 import app.project.expenseapp.data.CommitmentEntity
 import app.project.expenseapp.data.Frequency
 import app.project.expenseapp.data.History
@@ -195,8 +206,9 @@ fun TransactionCard(txn: TransactionEntity, payerName: String? = null, onClick: 
             append(SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(txn.timestamp)))
             return@buildString
         }
+        if (txn.owedPaise > 0 && txn.owedBy != null) append(" · Owed by ").append(txn.owedBy)
         val extra = listOfNotNull(
-            CategoryStyle.tagsOf(txn).takeIf { it.isNotEmpty() }?.joinToString(", "),
+            CategoryStyle.tagsOf(txn).takeIf { it.isNotEmpty() }?.joinToString(" ") { "#$it" },
             txn.counterparty?.takeIf { !pending },
             txn.note.takeIf { it.isNotBlank() },
         ).firstOrNull()
@@ -216,13 +228,17 @@ fun TransactionCard(txn: TransactionEntity, payerName: String? = null, onClick: 
             modifier = Modifier.widthIn(min = 48.dp),
         )
         Spacer(Modifier.width(10.dp))
+        val press = remember { MutableInteractionSource() }
         Row(
             Modifier
                 .weight(1f)
+                .sharedTransaction(txn.id)
+                .pressScale(press, pressed = 0.98f)
                 .clip(MaterialTheme.shapes.large)
+                .background(MaterialTheme.colorScheme.background)
                 .background(look.color.copy(alpha = 0.10f))
                 .border(1.dp, look.color.copy(alpha = if (pending) 0.55f else 0.14f), MaterialTheme.shapes.large)
-                .clickable(onClick = onClick)
+                .clickable(interactionSource = press, indication = ripple(), onClick = onClick)
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -240,7 +256,7 @@ fun TransactionCard(txn: TransactionEntity, payerName: String? = null, onClick: 
             }
             Spacer(Modifier.width(8.dp))
             Text(
-                (if (txn.type == TxnType.DEBIT) "-" else "+") + Money.format(txn.amountPaise),
+                masked((if (txn.type == TxnType.DEBIT) "-" else "+") + Money.format(txn.amountPaise)),
                 color = if (txn.type == TxnType.DEBIT) money.debit else money.credit,
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium,
@@ -266,8 +282,13 @@ fun HomeScreen(
     onInsights: () -> Unit,
     onAllTransactions: () -> Unit,
     onReport: () -> Unit,
+    onOwed: () -> Unit,
 ) {
     val list by vm.shownTransactions.collectAsStateWithLifecycle()
+    val owed by vm.owedToMe.collectAsStateWithLifecycle()
+    val unsynced by vm.unsynced.collectAsStateWithLifecycle()
+    val update by vm.update.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val budgetList by vm.budgetTransactions.collectAsStateWithLifecycle()
     val pending by vm.pendingTransactions.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
@@ -324,6 +345,16 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                val hidden by vm.hideAmounts.collectAsStateWithLifecycle()
+                IconButton(onClick = { vm.toggleHideAmounts() }) {
+                    Icon(
+                        if (hidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = if (hidden) "Show amounts" else "Hide amounts",
+                    )
+                }
+                IconButton(onClick = onAllTransactions) {
+                    Icon(Icons.Rounded.Search, contentDescription = "Search transactions")
+                }
                 if (inFamily) ScopeToggle(scope, onChange = { vm.scope.value = it })
             }
         }
@@ -337,6 +368,7 @@ fun HomeScreen(
                     .padding(horizontal = 16.dp)
                     .clip(MaterialTheme.shapes.extraLarge)
                     .background(HeroBrush)
+                    .heroPattern()
                     .padding(20.dp),
             ) {
                 Text(
@@ -344,15 +376,20 @@ fun HomeScreen(
                     color = ink.copy(alpha = 0.75f),
                     style = MaterialTheme.typography.labelLarge,
                 )
-                FitText(Money.format(spent), MaterialTheme.typography.displaySmall, ink)
+                FitText(masked(Money.format(countUp(spent))), MaterialTheme.typography.displaySmall, ink)
                 if (overall != null) {
                     Spacer(Modifier.height(10.dp))
                     Box(
                         Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.35f)),
                     ) {
+                        val barFraction by animateFloatAsState(
+                            overall.fraction.coerceIn(0.02f, 1f),
+                            tween(Motion.LONG, easing = Motion.EmphasizedDecelerate),
+                            label = "budgetBar",
+                        )
                         Box(
                             Modifier
-                                .fillMaxWidth(overall.fraction.coerceIn(0.02f, 1f))
+                                .fillMaxWidth(barFraction)
                                 .height(8.dp)
                                 .clip(CircleShape)
                                 .background(if (overall.fraction >= 1f) Palette.CoralDeep else ink),
@@ -374,12 +411,12 @@ fun HomeScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HeroStat(
                         if (expectedIncome > 0) "Income (+${Money.format(expectedIncome)} due)" else "Income",
-                        Money.format(received),
+                        masked(Money.format(received)),
                         Modifier.weight(1f),
                     )
                     HeroStat(
                         "Net",
-                        (if (received - spent < 0) "-" else "") + Money.format(kotlin.math.abs(received - spent)),
+                        masked((if (received - spent < 0) "-" else "") + Money.format(kotlin.math.abs(received - spent))),
                         Modifier.weight(1f),
                     )
                     HeroStat("Pending", "${pending.size}", Modifier.weight(1f))
@@ -406,6 +443,41 @@ fun HomeScreen(
                     Icons.Rounded.MarkEmailUnread, Palette.Amber,
                     "${pending.size} payment${if (pending.size == 1) "" else "s"} need a category",
                     "So your charts and budgets stay accurate.", "Review", onPending,
+                )
+            }
+        }
+
+        update?.let { u ->
+            item {
+                Banner(
+                    Icons.Rounded.SystemUpdate, Palette.Mint, "Version ${u.version} is available",
+                    "Download the new APK from GitHub and install it over this one. Your data stays.", "Get it",
+                ) {
+                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u.url)))
+                    vm.dismissUpdate()
+                }
+            }
+        }
+
+        if (unsynced.isNotEmpty()) {
+            item {
+                Banner(
+                    Icons.Rounded.CloudOff, Palette.Coral,
+                    "${unsynced.size} entr${if (unsynced.size == 1) "y" else "ies"} didn't reach the family",
+                    "The server said no. If the security rules were just updated, publish them in Firebase, then retry.",
+                    "Retry", { vm.retrySync() },
+                )
+            }
+        }
+
+        if (owed.isNotEmpty()) {
+            item {
+                val people = owed.mapNotNull { it.first.owedBy?.trim() }.distinct()
+                Banner(
+                    Icons.Rounded.People, Palette.Mint,
+                    "Owed to you: ${Money.format(owed.sumOf { it.second })}",
+                    people.take(3).joinToString(", ") + if (people.size > 3) " and ${people.size - 3} more" else "",
+                    "See", onOwed,
                 )
             }
         }
@@ -496,7 +568,9 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.transactionGroups(
             }
         }
         items(entries, key = { it.id }) { txn ->
-            TransactionCard(txn, payerName = if (showPayer) names[txn.payer] ?: "Member" else null) { onOpen(txn.id) }
+            Box(Modifier.animateItem()) {
+                TransactionCard(txn, payerName = if (showPayer) names[txn.payer] ?: "Member" else null) { onOpen(txn.id) }
+            }
         }
     }
 }
@@ -609,7 +683,7 @@ fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = 
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) {
-                Text("Search: petrol, groceries, Raju, 250…", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text("Search: swiggy, #goatrip, >500, march…", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             BasicTextField(
                 value = query,
@@ -656,8 +730,10 @@ fun EmptyState(icon: ImageVector, title: String, text: String) {
         Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        IconTile(icon, Palette.Tangerine, size = 64.dp, circle = true)
-        Spacer(Modifier.height(14.dp))
+        Box(Modifier.padding(16.dp).pulseRings(Palette.Tangerine)) {
+            IconTile(icon, Palette.Tangerine, size = 64.dp, circle = true)
+        }
+        Spacer(Modifier.height(6.dp))
         Text(title, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(text, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -693,6 +769,10 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
     var isPrivate by rememberSaveable { mutableStateOf(false) }
     var refundOf by rememberSaveable { mutableStateOf("") }
     var yearly by rememberSaveable { mutableStateOf(false) }
+    var owedOn by rememberSaveable { mutableStateOf(false) }
+    var owedBy by rememberSaveable { mutableStateOf("") }
+    var owedAmount by rememberSaveable { mutableStateOf("") }
+    var owedError by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var showDate by remember { mutableStateOf(false) }
@@ -713,13 +793,18 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             type = txn.type
             method = txn.method
             category = Categories.resolve(txn.category)
-            tags = CategoryStyle.tagsOf(txn).joinToString(", ")
+            // Old tags stay; tags that came from the note's #hashtags are rebuilt from the note on save.
+            val fromNote = Tags.fromNote(txn.note)
+            tags = CategoryStyle.tagsOf(txn).filterNot { it.lowercase() in fromNote }.joinToString(", ")
             note = txn.note
             timestamp = txn.timestamp
             paidBy = txn.paidBy ?: ""
             isPrivate = txn.visibility == Visibility.PRIVATE
             refundOf = txn.refundOf ?: ""
             yearly = Spread.isYearly(txn)
+            owedOn = txn.owedPaise > 0
+            owedBy = txn.owedBy ?: ""
+            owedAmount = if (txn.owedPaise > 0) Money.toPlainRupees(txn.owedPaise) else ""
             if (category.isEmpty()) {
                 vm.suggestCategory(txn)?.let {
                     category = Categories.resolve(it)
@@ -729,8 +814,19 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             initialized = true
         }
     }
-    val isRefund = type == TxnType.CREDIT && category == Totals.REFUND
-    LaunchedEffect(isRefund) { if (isRefund && refundChoices.isEmpty()) refundChoices = vm.recentExpenses() }
+    // Any money coming back (refund, paid back, reimbursement…) can be linked to the expense it belongs to.
+    val isRefund = type == TxnType.CREDIT && Categories.isMoneyBack(category)
+    LaunchedEffect(isRefund) {
+        if (isRefund && refundChoices.isEmpty()) {
+            var choices = vm.recentExpenses()
+            // Keep the linked expense in the list even if it is older than the recent ones.
+            if (refundOf.isNotEmpty() && choices.none { it.uuid == refundOf }) {
+                vm.byUuid(refundOf)?.let { choices = listOf(it) + choices }
+            }
+            // Expenses someone still owes me for come first.
+            refundChoices = choices.sortedByDescending { it.owedPaise > 0 }
+        }
+    }
 
     val editable = original?.let { vm.canEdit(it) } ?: true
     val canShare = fam != null && FamilyPermissions.canShareEntries(fam.me.role)
@@ -742,8 +838,28 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             error = "Enter an amount like 20 or 1250.50"
             return null
         }
-        val cleanTags = tags.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-            .distinctBy { it.lowercase() }.joinToString(", ")
+        val cleanTags = Tags.merge(tags.split(","), note)
+        var owedPaise = 0L
+        var owedName: String? = null
+        if (owedOn && type == TxnType.DEBIT && !isRefund) {
+            owedName = owedBy.trim().ifEmpty { null }
+            if (owedName == null) {
+                owedError = "Say who owes you, e.g. Ravi"
+                return null
+            }
+            owedPaise = if (owedAmount.isBlank()) paise else Money.parseToPaise(owedAmount) ?: run {
+                owedError = "Enter how much they owe, like 250"
+                return null
+            }
+            if (owedPaise <= 0) {
+                owedError = "Enter how much they owe, like 250"
+                return null
+            }
+            if (owedPaise > paise) {
+                owedError = "They can't owe more than the amount you paid"
+                return null
+            }
+        }
         val base = original ?: TransactionEntity(
             userId = "",
             amountPaise = paise,
@@ -764,6 +880,8 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             visibility = if (isPrivate) Visibility.PRIVATE else Visibility.FAMILY,
             refundOf = refundOf.ifEmpty { null }?.takeIf { isRefund },
             spread = if (yearly && type == TxnType.DEBIT) Spread.YEARLY else Spread.NONE,
+            owedBy = owedName,
+            owedPaise = owedPaise,
             status = status ?: if (category.isEmpty()) TxnStatus.PENDING_DETAILS else TxnStatus.COMPLETE,
         )
     }
@@ -771,6 +889,8 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
+            .sharedTransaction(id)
+            .background(MaterialTheme.colorScheme.background)
             .imePadding()
             .verticalScroll(rememberScrollState()),
     ) {
@@ -902,20 +1022,29 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                         Text("Suggested from last time", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }
                 }
-                CategoryGrid(Categories.forType(type), selected = category) {
+                val pick: (String) -> Unit = {
                     if (editable) {
                         category = if (category == it) "" else it
                         suggested = false
                     }
+                }
+                if (type == TxnType.CREDIT) {
+                    // Money in comes in three kinds, and each is counted differently.
+                    Categories.INCOME_GROUPS.forEach { (label, names) ->
+                        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        CategoryGrid(names, selected = category, onSelect = pick)
+                    }
+                } else {
+                    CategoryGrid(Categories.forType(type), selected = category, onSelect = pick)
                 }
             }
 
             // Refund: which purchase it belongs to
             if (isRefund) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Refund for", style = MaterialTheme.typography.titleSmall)
+                    Text(if (category == Categories.PAID_BACK) "Paid back for" else "Money back for", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Linking it takes the refund off that purchase's category. Refunds never count as income.",
+                        "Linking it takes the money off that purchase's category. Money coming back never counts as income.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -924,7 +1053,8 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                         refundChoices.forEach { e ->
                             IconPill(
                                 CategoryStyle.lookFor(e).icon,
-                                "${CategoryStyle.categoryOf(e)} · ${Money.format(e.amountPaise)} · " +
+                                (e.owedBy?.let { "$it · " } ?: "") +
+                                    "${e.note.ifBlank { CategoryStyle.categoryOf(e) }} · ${Money.format(e.amountPaise)} · " +
                                     SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(e.timestamp)),
                                 refundOf == e.uuid,
                                 Palette.Tangerine,
@@ -961,6 +1091,53 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                     }
                     Spacer(Modifier.width(12.dp))
                     Switch(checked = yearly, onCheckedChange = { if (editable) yearly = it }, enabled = editable)
+                }
+            }
+
+            // Paid for someone: they owe me, shown under "Owed to you" until paid back
+            if (type == TxnType.DEBIT) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Paid for someone else", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "They owe you. It stays under \"Owed to you\" until they pay you back.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Switch(checked = owedOn, onCheckedChange = { if (editable) { owedOn = it; owedError = null } }, enabled = editable)
+                    }
+                    if (owedOn) {
+                        val owedColors = OutlinedTextFieldDefaults.colors(
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        )
+                        OutlinedTextField(
+                            value = owedBy,
+                            onValueChange = { owedBy = it; owedError = null },
+                            enabled = editable,
+                            singleLine = true,
+                            label = { Text("Who owes you, e.g. Ravi, Amit") },
+                            shape = MaterialTheme.shapes.medium,
+                            colors = owedColors,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = owedAmount,
+                            onValueChange = { owedAmount = it.filter { c -> c.isDigit() || c == '.' || c == ',' }; owedError = null },
+                            enabled = editable,
+                            singleLine = true,
+                            label = { Text("How much they owe (blank = all of it)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            shape = MaterialTheme.shapes.medium,
+                            colors = owedColors,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        owedError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    }
                 }
             }
 
@@ -1031,7 +1208,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                 value = note,
                 onValueChange = { note = it },
                 enabled = editable,
-                label = { Text("Note (optional)") },
+                label = { Text("Note (optional), add #tags like #goatrip") },
                 shape = MaterialTheme.shapes.medium,
                 colors = fieldColors,
                 modifier = Modifier.fillMaxWidth(),
@@ -1055,9 +1232,9 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                             .heightIn(min = 52.dp)
                             .clip(CircleShape)
                             .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                            .clickable(enabled = !busy) { buildTxn(TxnStatus.IGNORED)?.let { vm.save(it, null, onClose) } },
+                            .clickable(enabled = !busy) { buildTxn(TxnStatus.IGNORED)?.let { vm.markNotExpense(it, o, onClose) } },
                         contentAlignment = Alignment.Center,
-                    ) { Text("Not an expense (self-transfer, ATM, duplicate…)", fontWeight = FontWeight.SemiBold) }
+                    ) { Text("Not an expense: don't count it (self-transfer, duplicate…)", fontWeight = FontWeight.SemiBold) }
                 }
 
                 val history = History.parse(o.history)

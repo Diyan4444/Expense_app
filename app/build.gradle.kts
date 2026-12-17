@@ -19,10 +19,17 @@ android {
         applicationId = "app.project.expenseapp"
         minSdk = 27
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Invite links open the app from https://<firebase-project-id>.web.app/join/CODE.
+        // The project id is read from google-services.json, so every fork uses its own address.
+        val firebaseProjectId = file("google-services.json").takeIf { it.exists() }?.readText()
+            ?.let { Regex("\"project_id\"\\s*:\\s*\"([^\"]+)\"").find(it)?.groupValues?.get(1) }
+            ?: "example-project"
+        manifestPlaceholders["inviteHost"] = "$firebaseProjectId.web.app"
     }
 
     buildTypes {

@@ -27,3 +27,7 @@ _to_delete/
 
 # Scratch files, not part of the app
 Claude outputs/
+
+# Firebase CLI (invite-link hosting)
+.firebase/
+firebase-debug.log

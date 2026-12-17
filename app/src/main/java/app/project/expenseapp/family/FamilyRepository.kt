@@ -16,7 +16,6 @@
 
 package app.project.expenseapp.family
 
-import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
@@ -34,7 +33,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.tasks.await
 import java.security.SecureRandom
-import java.util.Date
 
 /** A message that can be shown to the user as it is. */
 class FamilyError(message: String) : Exception(message)
@@ -48,7 +46,11 @@ class FamilyError(message: String) : Exception(message)
  *   families/{fid}/transactions/...  shared entries      (see FamilySync)
  *   families/{fid}/budgets/...       family budgets
  *   families/{fid}/commitments/...   bills and recurring income
- *   invites/{code}                   { familyId, familyName, createdBy, expiresAt, used, usedBy, label }
+ *   invites/{code}                   { familyId, familyName, createdBy, active, autoApprove }
+ *
+ * Each family has one permanent invite code (families/{fid}.inviteCode). It works any number of
+ * times until an owner or admin resets it. With autoApprove on, people join at once; otherwise
+ * their request waits for approval.
  *
  * Every write here is also checked by the security rules in firestore.rules.
  */
@@ -101,6 +103,8 @@ class FamilyRepository {
                                 memberCount = fam?.getLong("memberCount")?.toInt() ?: members.count { it.status == MemberStatus.ACTIVE },
                                 me = members.firstOrNull { it.uid == me.uid } ?: me,
                                 members = members.sortedWith(compareBy({ roleOrder(it.role) }, { it.displayName.lowercase() })),
+                                inviteCode = fam?.getString("inviteCode"),
+                                autoApprove = fam?.getBoolean("autoApprove") ?: false,
                             )
                         }
                     }
@@ -136,54 +140,94 @@ class FamilyRepository {
         commit(batch.commit())
     }
 
-    /** Creates a one-time code valid for 48 hours. Returns the code to share. */
-    suspend fun createInvite(user: FirebaseUser, family: FamilyState.Active, label: String): String {
-        if (!FamilyPermissions.canInvite(family.me.role, family.memberCount)) {
-            throw FamilyError("The family already has ${FamilyPermissions.MAX_MEMBERS} members.")
-        }
+    /**
+     * The family's permanent code. Made once, the first time an owner or admin opens the family
+     * screen, and then reused for every invite.
+     */
+    suspend fun ensureInviteCode(user: FirebaseUser, family: FamilyState.Active): String {
+        family.inviteCode?.let { return it }
+        if (!FamilyPermissions.canInvite(family.me.role, 0)) throw FamilyError("Only owners and admins can invite.")
+        return writeNewCode(user, family, old = null)
+    }
+
+    /** Makes a new code; the old code and old links stop working at once. */
+    suspend fun resetInviteCode(user: FirebaseUser, family: FamilyState.Active): String {
+        if (!FamilyPermissions.canInvite(family.me.role, 0)) throw FamilyError("Only owners and admins can reset the code.")
+        return writeNewCode(user, family, old = family.inviteCode)
+    }
+
+    private suspend fun writeNewCode(user: FirebaseUser, family: FamilyState.Active, old: String?): String {
         val code = randomCode()
-        val expires = Timestamp(Date(System.currentTimeMillis() + 48L * 60 * 60 * 1000))
-        commit(
-            inviteDoc(code).set(
-                mapOf(
-                    "familyId" to family.familyId,
-                    "familyName" to family.name,
-                    "createdBy" to user.uid,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "expiresAt" to expires,
-                    "used" to false,
-                    "label" to label.trim(),
-                ),
+        val batch = fs.batch()
+        batch.set(
+            inviteDoc(code),
+            mapOf(
+                "familyId" to family.familyId,
+                "familyName" to family.name,
+                "createdBy" to user.uid,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "active" to true,
+                "autoApprove" to family.autoApprove,
             ),
         )
+        batch.update(familyDoc(family.familyId), "inviteCode", code)
+        if (old != null) batch.update(inviteDoc(old), "active", false)
+        commit(batch.commit())
         return code
     }
 
-    /** Sends a join request; an admin must approve it before any family data is visible. */
-    suspend fun joinWithCode(user: FirebaseUser, rawCode: String) {
+    /** On: people with the code join at once. Off: each request waits for an owner or admin. */
+    suspend fun setAutoApprove(family: FamilyState.Active, on: Boolean) {
+        if (!FamilyPermissions.canInvite(family.me.role, 0)) throw FamilyError("Only owners and admins can change this.")
+        val batch = fs.batch()
+        batch.update(familyDoc(family.familyId), "autoApprove", on)
+        family.inviteCode?.let { batch.update(inviteDoc(it), "autoApprove", on) }
+        commit(batch.commit())
+    }
+
+    /** Name of the family a code belongs to, to confirm before joining. Null if the code doesn't work. */
+    suspend fun familyNameForCode(rawCode: String): String? {
+        val code = normalizeCode(rawCode) ?: return null
+        val invite = try {
+            inviteDoc(code).get().await()
+        } catch (e: Exception) {
+            throw FamilyError("Couldn't check the code. Check your internet connection.")
+        }
+        if (!invite.exists() || invite.getBoolean("active") != true) return null
+        return invite.getString("familyName")?.takeIf { it.isNotBlank() } ?: "the family"
+    }
+
+    /**
+     * Joins with the family's code. Returns true when the family lets people in straight away,
+     * false when the request now waits for an owner or admin.
+     */
+    suspend fun joinWithCode(user: FirebaseUser, rawCode: String): Boolean {
         requireNoFamily(user.uid)
-        val code = rawCode.trim().uppercase()
-        if (code.length != CODE_LENGTH) throw FamilyError("Invite codes have $CODE_LENGTH letters and numbers.")
+        val code = normalizeCode(rawCode) ?: throw FamilyError("Invite codes have $CODE_LENGTH letters and numbers.")
         val invite = try {
             inviteDoc(code).get().await()
         } catch (e: Exception) {
             throw FamilyError("Couldn't check the code. Check your internet connection.")
         }
         if (!invite.exists()) throw FamilyError("That code doesn't exist. Check it and try again.")
-        if (invite.getBoolean("used") == true) throw FamilyError("That code was already used. Ask for a new one.")
-        val expires = invite.getTimestamp("expiresAt")
-        if (expires == null || expires.toDate().before(Date())) throw FamilyError("That code has expired. Ask for a new one.")
+        if (invite.getBoolean("active") != true) throw FamilyError("That code no longer works. Ask the family for their current code.")
         val fid = invite.getString("familyId") ?: throw FamilyError("That code is broken. Ask for a new one.")
+        val joinNow = invite.getBoolean("autoApprove") == true
 
         val batch = fs.batch()
         batch.set(
             memberDoc(fid, user.uid),
-            memberData(user, Role.MEMBER, MemberStatus.PENDING, inviteCode = code) + ("familyName" to (invite.getString("familyName") ?: "")),
+            memberData(user, Role.MEMBER, if (joinNow) MemberStatus.ACTIVE else MemberStatus.PENDING, inviteCode = code) +
+                ("familyName" to (invite.getString("familyName") ?: "")),
         )
-        batch.update(inviteDoc(code), mapOf("used" to true, "usedBy" to user.uid))
+        if (joinNow) batch.update(familyDoc(fid), "memberCount", FieldValue.increment(1))
         batch.set(userDoc(user.uid), mapOf("familyId" to fid), SetOptions.merge())
-        commit(batch.commit(), denied = "The family is full or the code is no longer valid.")
+        commit(batch.commit(), denied = "The family is full or the code no longer works.")
+        return joinNow
     }
+
+    private fun normalizeCode(raw: String): String? =
+        raw.trim().uppercase().filter { it.isLetterOrDigit() }.takeIf { it.length == CODE_LENGTH }
 
     suspend fun cancelRequest(user: FirebaseUser, fid: String) {
         val batch = fs.batch()
@@ -243,7 +287,10 @@ class FamilyRepository {
 
     suspend fun rename(family: FamilyState.Active, name: String) {
         if (name.isBlank()) throw FamilyError("Give the family a name.")
-        commit(familyDoc(family.familyId).update("name", name.trim()))
+        val batch = fs.batch()
+        batch.update(familyDoc(family.familyId), "name", name.trim())
+        family.inviteCode?.let { batch.update(inviteDoc(it), "familyName", name.trim()) }
+        commit(batch.commit())
     }
 
     suspend fun updateMyProfile(user: FirebaseUser, family: FamilyState.Active, displayName: String, label: String) {

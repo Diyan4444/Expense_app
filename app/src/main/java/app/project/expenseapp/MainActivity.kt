@@ -32,6 +32,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.project.expenseapp.family.InviteLinks
 import app.project.expenseapp.notify.Notifications
 import app.project.expenseapp.security.AppLock
 import app.project.expenseapp.ui.AppRoot
@@ -139,6 +140,13 @@ class MainActivity : FragmentActivity() {
             id > 0 -> openRoute.value = "edit/$id"
             screen == Notifications.SCREEN_REPORT -> openRoute.value = "report"
             screen == Notifications.SCREEN_BILLS -> openRoute.value = "bills"
+        }
+        // Invite link (https://<project>.web.app/join/CODE or familyexpenses://join/CODE):
+        // keep the code until the person is signed in; AppRoot then offers to join.
+        InviteLinks.codeFrom(intent?.data)?.let { code ->
+            InviteLinks.setPending(this, code)
+            openRoute.value = "family"
+            intent?.data = null
         }
         intent?.removeExtra(Notifications.EXTRA_OPEN_TXN_ID)
         intent?.removeExtra(Notifications.EXTRA_OPEN_SCREEN)

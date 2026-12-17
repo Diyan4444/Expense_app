@@ -71,6 +71,10 @@ sealed interface FamilyState {
         val memberCount: Int,
         val me: FamilyMember,
         val members: List<FamilyMember>,
+        /** The family's permanent invite code; null until an owner or admin first opens the family screen. */
+        val inviteCode: String? = null,
+        /** True: people with the code or link join at once. False: an owner or admin approves each request. */
+        val autoApprove: Boolean = false,
     ) : FamilyState {
         val activeMembers get() = members.filter { it.status == MemberStatus.ACTIVE }
         val pendingMembers get() = members.filter { it.status == MemberStatus.PENDING }
@@ -146,10 +150,26 @@ object FamilyPrefs {
     fun planningOwner(context: Context, myUid: String): String =
         current(context)?.takeIf { it.myUid == myUid }?.let { ownerKey(it.familyId) } ?: myUid
 
+    /** What to share when this account joins a family: "ALL", "MONTH" (this month only) or "NONE". */
+    // Kept in its own file: set() clears the "family" file when leaving a family.
+    fun setSharePast(context: Context, choice: String) {
+        context.getSharedPreferences("invite", Context.MODE_PRIVATE).edit().putString("share_past", choice).apply()
+    }
+
+    fun sharePast(context: Context): String =
+        context.getSharedPreferences("invite", Context.MODE_PRIVATE).getString("share_past", null) ?: SharePast.ALL
+
     fun lastSync(context: Context, key: String): Long =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("sync_$key", 0L)
 
     fun setLastSync(context: Context, key: String, value: Long) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("sync_$key", value).apply()
     }
+}
+
+/** Which of my earlier entries go to the family when I join. */
+object SharePast {
+    const val ALL = "ALL"
+    const val MONTH = "MONTH"
+    const val NONE = "NONE"
 }

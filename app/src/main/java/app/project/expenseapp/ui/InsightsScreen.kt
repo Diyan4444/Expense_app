@@ -16,6 +16,30 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.animation.core.Animatable
@@ -130,6 +154,9 @@ fun InsightsScreen(vm: MainViewModel, onReport: () -> Unit) {
             .sortedByDescending { it.paise }
     }
 
+    // Slice picked on the donut or in the category list; cleared when the data changes.
+    var selectedSlice by remember(slices) { mutableStateOf<String?>(null) }
+
     val byMethod = remember(monthTxns) {
         monthTxns.filter { it.type == TxnType.DEBIT }.groupBy { it.method }
             .mapValues { (_, v) -> v.sumOf { it.amountPaise } }
@@ -173,7 +200,24 @@ fun InsightsScreen(vm: MainViewModel, onReport: () -> Unit) {
                 IconButton(onClick = { monthOffset++ }) {
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous month")
                 }
-                Text(monthName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                AnimatedContent(
+                    targetState = monthOffset,
+                    transitionSpec = {
+                        // Older months come in from the left, newer ones from the right.
+                        val older = targetState > initialState
+                        (slideInHorizontally(tween(Motion.MEDIUM, easing = Motion.EmphasizedDecelerate)) { if (older) -it / 2 else it / 2 } + fadeIn(tween(Motion.SHORT))) togetherWith
+                            (slideOutHorizontally(tween(Motion.MEDIUM)) { if (older) it / 2 else -it / 2 } + fadeOut(tween(Motion.SHORT)))
+                    },
+                    modifier = Modifier.weight(1f),
+                    label = "monthName",
+                ) { offset ->
+                    Text(
+                        SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(monthRange(offset).first)),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 IconButton(onClick = { if (monthOffset > 0) monthOffset-- }, enabled = monthOffset > 0) {
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next month")
                 }
@@ -200,18 +244,43 @@ fun InsightsScreen(vm: MainViewModel, onReport: () -> Unit) {
             item {
                 Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     // Scales with the screen: 62% of the width, never bigger than 260dp.
-                    Donut(slices, Modifier.fillMaxWidth(0.62f).widthIn(max = 260.dp).aspectRatio(1f)) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            slices.firstOrNull()?.let {
-                                Icon(it.look.icon, contentDescription = null, tint = it.look.color, modifier = Modifier.size(28.dp))
+                    Donut(
+                        slices,
+                        selected = selectedSlice,
+                        onSelect = { selectedSlice = it },
+                        modifier = Modifier.fillMaxWidth(0.62f).widthIn(max = 260.dp).aspectRatio(1f),
+                    ) {
+                        val picked = slices.firstOrNull { it.name == selectedSlice }
+                        AnimatedContent(
+                            targetState = picked,
+                            transitionSpec = {
+                                (fadeIn(tween(Motion.SHORT)) + scaleIn(tween(Motion.MEDIUM, easing = Motion.EmphasizedDecelerate), initialScale = 0.85f)) togetherWith
+                                    fadeOut(tween(Motion.SHORT / 2))
+                            },
+                            label = "donutCenter",
+                        ) { slice ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                val icon = slice ?: slices.firstOrNull()
+                                icon?.let { Icon(it.look.icon, contentDescription = null, tint = it.look.color, modifier = Modifier.size(28.dp)) }
+                                FitText(
+                                    masked(Money.format(if (slice != null) slice.paise else countUp(spent))),
+                                    MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                    MaterialTheme.colorScheme.onSurface,
+                                    Modifier.padding(horizontal = 28.dp),
+                                )
+                                Text(
+                                    if (slice != null) {
+                                        "${slice.name} · ${if (spent > 0) (slice.paise * 100 / spent) else 0}%"
+                                    } else {
+                                        "spent · tap a slice"
+                                    },
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    modifier = Modifier.padding(horizontal = 24.dp),
+                                )
                             }
-                            FitText(
-                                Money.format(spent),
-                                MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                                MaterialTheme.colorScheme.onSurface,
-                                Modifier.padding(horizontal = 28.dp),
-                            )
-                            Text("spent", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -229,11 +298,11 @@ fun InsightsScreen(vm: MainViewModel, onReport: () -> Unit) {
 
             item {
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatBox("Income", Money.format(received), money.credit, Modifier.weight(1f))
-                    StatBox("Spent", Money.format(spent), money.debit, Modifier.weight(1f))
+                    StatBox("Income", masked(Money.format(received)), money.credit, Modifier.weight(1f))
+                    StatBox("Spent", masked(Money.format(spent)), money.debit, Modifier.weight(1f))
                     StatBox(
                         "Saved",
-                        (if (received - spent < 0) "-" else "") + Money.format(kotlin.math.abs(received - spent)),
+                        masked((if (received - spent < 0) "-" else "") + Money.format(kotlin.math.abs(received - spent))),
                         if (received >= spent) money.credit else money.debit,
                         Modifier.weight(1f),
                     )
@@ -281,8 +350,22 @@ fun InsightsScreen(vm: MainViewModel, onReport: () -> Unit) {
             slices.forEach { slice ->
                 item(key = "c" + slice.name) {
                     val share = if (spent > 0) slice.paise.toFloat() / spent else 0f
+                    val isPicked = selectedSlice == slice.name
+                    val rowColor by animateColorAsState(
+                        if (isPicked) slice.look.color.copy(alpha = 0.14f) else Color.Transparent,
+                        tween(Motion.MEDIUM),
+                        label = "categoryRow",
+                    )
+                    // Bars fill from empty when the month changes.
+                    val shown by animateFloatAsState(share, tween(Motion.LONG, easing = Motion.EmphasizedDecelerate), label = "categoryBar")
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                            .clip(MaterialTheme.shapes.large)
+                            .background(rowColor)
+                            .clickable { selectedSlice = if (isPicked) null else slice.name }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IconTile(slice.look.icon, slice.look.color, size = 42.dp)
@@ -294,7 +377,7 @@ fun InsightsScreen(vm: MainViewModel, onReport: () -> Unit) {
                             }
                             Spacer(Modifier.height(6.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                UsageBar(share, slice.look.color, Modifier.weight(1f), height = 6.dp)
+                                UsageBar(shown, slice.look.color, Modifier.weight(1f), height = 6.dp)
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     "${(share * 100).toInt()}%",
@@ -367,21 +450,74 @@ private fun LegendDot(color: Color, label: String) {
     }
 }
 
+/**
+ * Spending by category. Slices sweep in; tap one (or a category in the list) to bring it forward
+ * and see its amount in the middle. Tap it again, or the middle, to go back to the total.
+ */
 @Composable
-private fun Donut(slices: List<CategorySlice>, modifier: Modifier, center: @Composable () -> Unit) {
+private fun Donut(
+    slices: List<CategorySlice>,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+    modifier: Modifier,
+    center: @Composable () -> Unit,
+) {
     val progress = remember { Animatable(0f) }
     LaunchedEffect(slices) {
         progress.snapTo(0f)
-        progress.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+        progress.animateTo(1f, tween(900, easing = Motion.EmphasizedDecelerate))
     }
+    val focus by animateFloatAsState(if (selected != null) 1f else 0f, tween(Motion.MEDIUM), label = "donutFocus")
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(selected) {
+        if (selected != null) {
+            pop.snapTo(0f)
+            pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
+        }
+    }
+    val haptics = LocalHapticFeedback.current
     val track = MaterialTheme.colorScheme.surfaceContainerHigh
-    Box(modifier, contentAlignment = Alignment.Center) {
+    val currentSlices by rememberUpdatedState(slices)
+    val currentSelected by rememberUpdatedState(selected)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+
+    Box(
+        modifier.pointerInput(Unit) {
+            detectTapGestures { tap ->
+                val minDim = minOf(size.width, size.height).toFloat()
+                val base = minDim * RING
+                val ringRadius = (minDim - base * GROW) / 2f
+                val d = tap - Offset(size.width / 2f, size.height / 2f)
+                val r = hypot(d.x, d.y)
+                when {
+                    r < ringRadius - base -> currentOnSelect(null) // the middle: back to the total
+                    r <= ringRadius + base -> {
+                        val total = currentSlices.sumOf { it.paise }.toFloat()
+                        if (total > 0f) {
+                            // 0° at the top, clockwise, the same way the slices are drawn
+                            val angle = ((Math.toDegrees(atan2(d.y, d.x).toDouble()) + 450.0) % 360.0).toFloat()
+                            var end = 0f
+                            val hit = currentSlices.firstOrNull { s ->
+                                end += 360f * s.paise / total
+                                angle < end
+                            }
+                            if (hit != null) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                currentOnSelect(if (currentSelected == hit.name) null else hit.name)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        contentAlignment = Alignment.Center,
+    ) {
         Canvas(Modifier.fillMaxSize()) {
-            val stroke = size.minDimension * 0.13f
-            val inset = stroke / 2
-            val arcSize = Size(size.width - stroke, size.height - stroke)
-            val topLeft = Offset(inset, inset)
-            drawArc(track, 0f, 360f, false, topLeft, arcSize, style = Stroke(stroke))
+            val base = size.minDimension * RING
+            val room = base * GROW
+            val arcSize = Size(size.width - room, size.height - room)
+            val topLeft = Offset(room / 2, room / 2)
+            drawArc(track, 0f, 360f, false, topLeft, arcSize, style = Stroke(base))
             val total = slices.sumOf { it.paise }.toFloat()
             if (total <= 0f) return@Canvas
             val gap = if (slices.size > 1) 4f else 0f
@@ -389,14 +525,17 @@ private fun Donut(slices: List<CategorySlice>, modifier: Modifier, center: @Comp
             slices.forEach { slice ->
                 val sweep = 360f * (slice.paise / total) * progress.value
                 if (sweep > gap) {
+                    val isSelected = slice.name == selected
+                    val width = if (isSelected) base * (1f + (GROW - 1f) * pop.value) else base
+                    val alpha = if (selected == null || isSelected) 1f else 1f - 0.65f * focus
                     drawArc(
-                        color = slice.look.color,
+                        color = slice.look.color.copy(alpha = alpha),
                         startAngle = start + gap / 2,
                         sweepAngle = sweep - gap,
                         useCenter = false,
                         topLeft = topLeft,
                         size = arcSize,
-                        style = Stroke(stroke, cap = StrokeCap.Butt),
+                        style = Stroke(width, cap = StrokeCap.Butt),
                     )
                 }
                 start += sweep
@@ -406,12 +545,64 @@ private fun Donut(slices: List<CategorySlice>, modifier: Modifier, center: @Comp
     }
 }
 
+/** Ring thickness as a share of the donut's size, and how much a selected slice grows. */
+private const val RING = 0.13f
+private const val GROW = 1.35f
+
+/**
+ * Spending per month as a smooth line that draws itself in. Touch or drag along it to read any
+ * month; the marker glides to the nearest point.
+ */
 @Composable
 private fun TrendChart(points: List<Pair<String, Long>>, modifier: Modifier) {
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val haptics = LocalHapticFeedback.current
+    var selected by remember(points) { mutableIntStateOf(points.lastIndex) }
+    val draw = remember { Animatable(0f) }
+    LaunchedEffect(points) {
+        draw.snapTo(0f)
+        draw.animateTo(1f, tween(900, easing = Motion.EmphasizedDecelerate))
+    }
+    val marker by animateFloatAsState(
+        selected.coerceAtLeast(0).toFloat(),
+        spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "trendMarker",
+    )
+
     Column(modifier) {
-        Canvas(Modifier.fillMaxWidth().weight(1f)) {
+        points.getOrNull(selected)?.let { (label, value) ->
+            Text(
+                "$label · ${Money.format(value)}",
+                style = MaterialTheme.typography.titleSmall,
+                color = Palette.Tangerine,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .pointerInput(points) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        fun pick(x: Float) {
+                            if (points.size < 2) return
+                            val i = ((x / size.width) * (points.size - 1)).roundToInt().coerceIn(0, points.lastIndex)
+                            if (i != selected) {
+                                selected = i
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        }
+                        pick(down.position.x)
+                        do {
+                            val event = awaitPointerEvent()
+                            event.changes.firstOrNull()?.let { pick(it.position.x) }
+                        } while (event.changes.any { it.pressed })
+                    }
+                },
+        ) {
             val max = (points.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L).toFloat()
             val stepX = if (points.size > 1) size.width / (points.size - 1) else size.width
             val coords = points.mapIndexed { i, (_, v) ->
@@ -437,34 +628,95 @@ private fun TrendChart(points: List<Pair<String, Long>>, modifier: Modifier) {
                 lineTo(coords.first().x, size.height)
                 close()
             }
-            drawPath(area, Brush.verticalGradient(listOf(Palette.Tangerine.copy(alpha = 0.35f), Color.Transparent)))
-            drawPath(line, Palette.Tangerine, style = Stroke(width = 6f, cap = StrokeCap.Round))
-            coords.forEach { drawCircle(Palette.Tangerine, radius = 7f, center = it) }
-            drawCircle(Color.White, radius = 3.5f, center = coords.last())
+            // The line draws itself from left to right.
+            clipRect(right = size.width * draw.value) {
+                drawPath(area, Brush.verticalGradient(listOf(Palette.Tangerine.copy(alpha = 0.35f), Color.Transparent)))
+                drawPath(line, Palette.Tangerine, style = Stroke(width = 6f, cap = StrokeCap.Round))
+                coords.forEach { drawCircle(Palette.Tangerine, radius = 7f, center = it) }
+            }
+            // Marker: a guide line and a ring, gliding between points.
+            if (draw.value >= 1f && coords.size > 1) {
+                val lo = marker.toInt().coerceIn(0, coords.lastIndex)
+                val hi = (lo + 1).coerceAtMost(coords.lastIndex)
+                val f = marker - lo
+                val at = Offset(coords[lo].x + (coords[hi].x - coords[lo].x) * f, coords[lo].y + (coords[hi].y - coords[lo].y) * f)
+                drawLine(Palette.Tangerine.copy(alpha = 0.4f), Offset(at.x, 0f), Offset(at.x, size.height), strokeWidth = 2f)
+                drawCircle(Palette.Tangerine.copy(alpha = 0.25f), radius = 18f, center = at)
+                drawCircle(Palette.Tangerine, radius = 9f, center = at)
+                drawCircle(Color.White, radius = 4f, center = at)
+            }
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            points.forEach { (label, _) -> Text(label, style = MaterialTheme.typography.labelMedium, color = labelColor) }
+            points.forEachIndexed { i, (label, _) ->
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (i == selected) Palette.Tangerine else labelColor,
+                    fontWeight = if (i == selected) FontWeight.Bold else FontWeight.Normal,
+                )
+            }
         }
     }
 }
 
-/** Side-by-side bars per month: income, then spending. */
+/** Side-by-side bars per month: income, then spending. Bars grow in; tap a month to read it. */
 @Composable
 private fun IncomeSpendBars(months: List<MonthTotals>, incomeColor: Color, spendColor: Color, modifier: Modifier) {
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val highlight = MaterialTheme.colorScheme.surfaceContainerHighest
+    val haptics = LocalHapticFeedback.current
+    var selected by remember(months) { mutableIntStateOf(months.lastIndex) }
+    val grow = remember { Animatable(0f) }
+    LaunchedEffect(months) {
+        grow.snapTo(0f)
+        grow.animateTo(1f, tween(800, easing = Motion.EmphasizedDecelerate))
+    }
+    val slide by animateFloatAsState(selected.coerceAtLeast(0).toFloat(), tween(Motion.MEDIUM, easing = Motion.Emphasized), label = "barSelection")
+
     Column(modifier) {
-        Canvas(Modifier.fillMaxWidth().weight(1f)) {
-            val max = months.maxOfOrNull { maxOf(it.spent, it.income) }?.coerceAtLeast(1L)?.toFloat() ?: 1f
+        months.getOrNull(selected)?.let { m ->
+            Text(
+                "${m.label}: income ${Money.format(m.income)} · spent ${Money.format(m.spent)}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .pointerInput(months) {
+                    detectTapGestures { tap ->
+                        if (months.isEmpty()) return@detectTapGestures
+                        val i = (tap.x / (size.width.toFloat() / months.size)).toInt().coerceIn(0, months.lastIndex)
+                        if (i != selected) {
+                            selected = i
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    }
+                },
+        ) {
+            if (months.isEmpty()) return@Canvas
+            val max = months.maxOf { maxOf(it.spent, it.income) }.coerceAtLeast(1L).toFloat()
             val groupWidth = size.width / months.size
             val barWidth = groupWidth * 0.28f
+            // A soft highlight slides behind the selected month.
+            drawRoundRect(
+                color = highlight,
+                topLeft = Offset(slide * groupWidth + groupWidth * 0.08f, 0f),
+                size = Size(groupWidth * 0.84f, size.height),
+                cornerRadius = CornerRadius(groupWidth * 0.2f, groupWidth * 0.2f),
+            )
             months.forEachIndexed { i, m ->
                 val left = i * groupWidth + groupWidth / 2 - barWidth - 2f
+                val dim = if (i == selected) 1f else 0.45f
                 listOf(m.income to incomeColor, m.spent to spendColor).forEachIndexed { j, (value, color) ->
-                    val h = (value / max) * size.height
+                    val h = (value / max) * size.height * 0.92f * grow.value
                     if (h > 0f) {
                         drawRoundRect(
-                            color = color,
+                            color = color.copy(alpha = dim),
                             topLeft = Offset(left + j * (barWidth + 4f), size.height - h),
                             size = Size(barWidth, h),
                             cornerRadius = CornerRadius(barWidth / 2, barWidth / 2),
@@ -475,8 +727,15 @@ private fun IncomeSpendBars(months: List<MonthTotals>, incomeColor: Color, spend
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth()) {
-            months.forEach { m ->
-                Text(m.label, style = MaterialTheme.typography.labelMedium, color = labelColor, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            months.forEachIndexed { i, m ->
+                Text(
+                    m.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (i == selected) MaterialTheme.colorScheme.onSurface else labelColor,
+                    fontWeight = if (i == selected) FontWeight.Bold else FontWeight.Normal,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
