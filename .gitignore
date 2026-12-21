@@ -31,3 +31,6 @@ Claude outputs/
 # Firebase CLI (invite-link hosting)
 .firebase/
 firebase-debug.log
+
+# Release build outputs (APK, R8 mapping): attach them to a GitHub Release instead
+app/release/
