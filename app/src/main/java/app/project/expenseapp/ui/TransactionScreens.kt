@@ -16,6 +16,11 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.wrapContentHeight
 import app.project.expenseapp.ui.theme.readable
 import androidx.compose.foundation.layout.heightIn
@@ -264,6 +269,7 @@ fun TransactionCard(txn: TransactionEntity, payerName: String? = null, onClick: 
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 softWrap = false,
+                modifier = Modifier.hiddenAmountLabel(),
             )
         }
     }
@@ -948,6 +954,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                     .fillMaxWidth()
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .selectableGroup()
                     .padding(4.dp),
             ) {
                 listOf(TxnType.DEBIT to "Expense", TxnType.CREDIT to "Income").forEach { (value, label) ->
@@ -959,7 +966,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                             .heightIn(min = 44.dp)
                             .clip(CircleShape)
                             .background(if (selected) color.copy(alpha = 0.2f) else Color.Transparent)
-                            .clickable(enabled = editable) {
+                            .selectable(selected = selected, enabled = editable, role = Role.RadioButton) {
                                 if (type != value) {
                                     type = value
                                     // Categories differ for income and expense.
@@ -1003,7 +1010,9 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                                 inner()
                             }
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { contentDescription = "Amount in rupees" },
                     )
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }

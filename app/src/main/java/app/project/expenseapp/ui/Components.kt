@@ -16,6 +16,11 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.wrapContentHeight
 import app.project.expenseapp.ui.theme.BadgeRed
 import androidx.compose.animation.animateColorAsState
@@ -105,6 +110,11 @@ val LocalHideAmounts = staticCompositionLocalOf { false }
 /** [text] (a money figure), or dots while amounts are hidden. */
 @Composable
 fun masked(text: String): String = if (LocalHideAmounts.current) "₹ ••••" else text
+
+/** While amounts are hidden, TalkBack says "Amount hidden" instead of "rupee bullet bullet…". */
+@Composable
+fun Modifier.hiddenAmountLabel(): Modifier =
+    if (LocalHideAmounts.current) this.semantics { contentDescription = "Amount hidden" } else this
 
 /** Warm gradient used on hero cards and the add button. */
 val HeroBrush: Brush
@@ -223,6 +233,7 @@ fun ScopeToggle(scope: Scope, onChange: (Scope) -> Unit, modifier: Modifier = Mo
         modifier
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .selectableGroup()
             .padding(3.dp),
     ) {
         listOf(Scope.MINE to "Mine", Scope.FAMILY to "Family").forEach { (value, label) ->
@@ -231,7 +242,7 @@ fun ScopeToggle(scope: Scope, onChange: (Scope) -> Unit, modifier: Modifier = Mo
                 Modifier
                     .clip(CircleShape)
                     .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                    .clickable { onChange(value) }
+                    .selectable(selected = selected, role = Role.Tab) { onChange(value) }
                     .heightIn(min = 46.dp)
                     .padding(horizontal = 18.dp),
                 contentAlignment = Alignment.Center,
@@ -307,7 +318,7 @@ fun FitText(text: String, style: TextStyle, color: Color, modifier: Modifier = M
     val max = style.fontSize
     BasicText(
         text = text,
-        modifier = modifier,
+        modifier = modifier.hiddenAmountLabel(),
         style = style.copy(color = color),
         maxLines = 1,
         softWrap = false,
@@ -407,17 +418,18 @@ private fun BarItem(tab: BottomTab, icon: ImageVector, current: String?, badge: 
     Column(
         Modifier
             .clip(MaterialTheme.shapes.medium)
-            .clickable { onTab(tab) }
+            .selectable(selected = selected, role = Role.Tab) { onTab(tab) }
             .offset(y = lift)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (badge > 0) {
             BadgedBox(badge = { Badge(containerColor = BadgeRed, contentColor = Color.White) { Text(if (badge > 99) "99+" else "$badge") } }) {
-                Icon(icon, contentDescription = tab.label, tint = color)
+                // The label below names the tab; the icon would make TalkBack say it twice.
+                Icon(icon, contentDescription = null, tint = color)
             }
         } else {
-            Icon(icon, contentDescription = tab.label, tint = color)
+            Icon(icon, contentDescription = null, tint = color)
         }
         Text(tab.label, style = MaterialTheme.typography.labelMedium, color = color, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false)
     }
