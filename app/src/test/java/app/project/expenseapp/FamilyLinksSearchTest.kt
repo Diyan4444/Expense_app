@@ -144,7 +144,7 @@ class FamilyLinksSearchTest {
     fun interfaceScalesWithScreenWidth() {
         assertEquals(1f, app.project.expenseapp.ui.theme.uiScaleFor(411), 0.001f)
         assertEquals(384f / 411f, app.project.expenseapp.ui.theme.uiScaleFor(384), 0.001f) // Samsung S25
-        assertEquals(0.82f, app.project.expenseapp.ui.theme.uiScaleFor(300), 0.001f) // never smaller
+        assertEquals(0.92f, app.project.expenseapp.ui.theme.uiScaleFor(300), 0.001f) // never smaller
         assertEquals(1.12f, app.project.expenseapp.ui.theme.uiScaleFor(500), 0.001f) // never bigger
         assertEquals(1f, app.project.expenseapp.ui.theme.uiScaleFor(800), 0.001f) // tablets unchanged
     }

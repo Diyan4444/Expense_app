@@ -18,12 +18,13 @@ package app.project.expenseapp.ui.theme
 
 /** Screen width the layouts were designed on (the Pixel emulator), in dp. */
 const val DESIGN_WIDTH_DP = 411f
-private const val MIN_UI_SCALE = 0.82f
+/** Never shrink below this, so a 52dp tap area stays at least 48dp on screen. */
+private const val MIN_UI_SCALE = 0.92f
 private const val MAX_UI_SCALE = 1.12f
 
 /**
  * How much to scale the whole interface so every phone shows the same layout as the design:
- * a 360dp-wide phone draws everything at 360/411 of the size, a 440dp one slightly bigger.
+ * a 384dp-wide phone draws everything at 384/411 of the size (never below 92%, so tap areas stay big enough), a 440dp one slightly bigger.
  * Tablets and large screens (600dp+) are left as they are. Pure, so it can be unit-tested.
  */
 fun uiScaleFor(smallestWidthDp: Int): Float =

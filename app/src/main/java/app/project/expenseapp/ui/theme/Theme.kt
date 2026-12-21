@@ -178,7 +178,11 @@ fun isAppInDarkTheme(): Boolean {
 }
 
 /** Largest font scale the app follows; above this, text stays at 130%. */
-const val MAX_FONT_SCALE = 1.15f
+/**
+ * Largest font scale honoured. Android's own maximum is 2.0, and people who set large text need
+ * it, so layouts wrap or shrink-to-fit instead of capping their choice.
+ */
+const val MAX_FONT_SCALE = 2.0f
 
 
 
@@ -191,7 +195,7 @@ fun ExpenseTheme(dark: Boolean = isAppInDarkTheme(), fullScreen: Boolean = true,
     val colors = if (dark) DarkColors else LightColors
     // Phones differ in width (Samsung S25 ~384dp, Redmi Note ~393dp, Pixel ~411dp) and in their
     // "display size" and font size settings. Scale the whole interface to the screen's width so
-    // every phone shows the same proportions, and cap the font size so screens don't fall apart.
+    // every phone shows the same proportions, while honouring the user's font size (big money figures shrink to fit instead).
     val system = LocalDensity.current
     val scale = uiScaleFor(LocalConfiguration.current.smallestScreenWidthDp)
     val density = Density(system.density * scale, system.fontScale.coerceAtMost(MAX_FONT_SCALE))
