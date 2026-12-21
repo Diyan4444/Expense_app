@@ -167,7 +167,12 @@ class TransactionRepository(context: Context) {
     }
 
     /** Deleted entries are kept 30 days, then removed for good. */
-    suspend fun purgeOldDeleted() = dao.purgeDeletedBefore(System.currentTimeMillis() - 30L * Matching.DAY_MS)
+    /** Entries deleted over 30 days ago go for good, and so do their receipt photos. */
+    suspend fun purgeOldDeleted() {
+        val before = System.currentTimeMillis() - 30L * Matching.DAY_MS
+        dao.receiptsDeletedBefore(before).forEach { Receipts.delete(appContext, it) }
+        dao.purgeDeletedBefore(before)
+    }
 
     // ---------- SMS ----------
 
@@ -374,6 +379,7 @@ class TransactionRepository(context: Context) {
 
     /** Removes everything this account stored on this phone. */
     suspend fun deleteAllLocalData(me: String) = db.withTransaction {
+        dao.receiptsOwned(me).forEach { Receipts.delete(appContext, it) }
         dao.deleteAllOwned(me)
         budgetDao.deleteAll(me)
         commitmentDao.deleteAll(me)

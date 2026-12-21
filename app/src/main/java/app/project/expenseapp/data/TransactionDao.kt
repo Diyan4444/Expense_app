@@ -70,6 +70,13 @@ interface TransactionDao {
     @Query("DELETE FROM transactions WHERE deletedAt IS NOT NULL AND deletedAt < :before")
     suspend fun purgeDeletedBefore(before: Long)
 
+    /** Receipt photos of the entries [purgeDeletedBefore] is about to remove. */
+    @Query("SELECT receiptPath FROM transactions WHERE deletedAt IS NOT NULL AND deletedAt < :before AND receiptPath IS NOT NULL")
+    suspend fun receiptsDeletedBefore(before: Long): List<String>
+
+    @Query("SELECT receiptPath FROM transactions WHERE userId = :me AND receiptPath IS NOT NULL")
+    suspend fun receiptsOwned(me: String): List<String>
+
     @Query(
         "SELECT * FROM transactions WHERE deletedAt IS NULL AND status != 'IGNORED' AND timestamp >= :from AND timestamp < :to " +
             "AND ((:familyId IS NOT NULL AND familyId = :familyId AND visibility = 'FAMILY') " +
