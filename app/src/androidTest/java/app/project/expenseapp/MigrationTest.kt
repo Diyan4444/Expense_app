@@ -65,7 +65,7 @@ class MigrationTest {
         v1.close()
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6)
             .build()
         runBlocking {
             val rows = db.transactions().listAllOwned("diyan")
@@ -77,6 +77,7 @@ class MigrationTest {
             assertEquals("", tagged.spread)
             assertEquals(null, tagged.owedBy)
             assertEquals(0L, tagged.owedPaise)
+            assertEquals(null, tagged.receiptPath)
             assertTrue(rows.map { it.uuid }.toSet().size == 2)
             assertEquals(0, db.budgets().list("diyan").size)
         }

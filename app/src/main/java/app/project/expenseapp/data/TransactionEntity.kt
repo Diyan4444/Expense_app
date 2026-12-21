@@ -118,6 +118,9 @@ data class TransactionEntity(
     val owedBy: String? = null,
     /** How much of this expense they owe me, in paise. 0 = nobody owes me. */
     val owedPaise: Long = 0,
+    // ---------- v6 ----------
+    /** File name of a receipt photo in this phone's private storage (see Receipts). Never synced. */
+    val receiptPath: String? = null,
 )
 
 /** Family member who paid (or received) this entry. Kept outside the class so Room ignores it. */

@@ -243,6 +243,8 @@ object FamilySync {
                             dedupeKey = local.dedupeKey,
                             accountLast4 = local.accountLast4,
                             reference = local.reference,
+                            // Receipt photos live only on this phone: an edit from another phone keeps ours.
+                            receiptPath = local.receiptPath,
                         ),
                     )
                     remote.updatedAt < local.updatedAt && local.familyId == fid -> toRepush += local
