@@ -120,6 +120,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { u -> if (u == null) flowOf(emptyList()) else repo.observeMine(u.uid) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** False until the database has answered once, so Home shows a placeholder, not "nothing yet". */
+    val transactionsLoaded: StateFlow<Boolean> = user
+        .flatMapLatest { u -> if (u == null) flowOf(false) else repo.observeMine(u.uid).map { true } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     val familyTransactions: StateFlow<List<TransactionEntity>> = family
         .flatMapLatest { f -> if (f is FamilyState.Active) repo.observeFamily(f.familyId) else flowOf(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

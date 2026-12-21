@@ -345,6 +345,7 @@ fun HomeScreen(
     val unsynced by vm.unsynced.collectAsStateWithLifecycle()
     val update by vm.update.collectAsStateWithLifecycle()
     val dismissed by vm.dismissedBanners.collectAsStateWithLifecycle()
+    val loaded by vm.transactionsLoaded.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val budgetList by vm.budgetTransactions.collectAsStateWithLifecycle()
     val pending by vm.pendingTransactions.collectAsStateWithLifecycle()
@@ -599,11 +600,15 @@ fun HomeScreen(
 
         if (list.isEmpty()) {
             item {
-                EmptyState(
-                    icon = Icons.Rounded.Notifications,
-                    title = "Nothing logged yet",
-                    text = "Tap + for cash spends. UPI, card and bank payments show up here by themselves.",
-                )
+                if (loaded) {
+                    EmptyState(
+                        icon = Icons.Rounded.Notifications,
+                        title = "Nothing logged yet",
+                        text = "Tap + for cash spends. UPI, card and bank payments show up here by themselves.",
+                    )
+                } else {
+                    LoadingSkeleton()
+                }
             }
         }
 
@@ -1619,7 +1624,7 @@ private fun LoadingSkeleton() {
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 8.dp)
-            .semantics { contentDescription = "Loading entry" },
+            .semantics { contentDescription = "Loading" },
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         listOf(48.dp, 72.dp, 120.dp, 56.dp).forEach { h ->
