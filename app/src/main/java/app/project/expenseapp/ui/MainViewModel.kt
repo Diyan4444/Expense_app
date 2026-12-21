@@ -217,6 +217,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchPrefs.edit().putBoolean("hide_amounts", on).apply()
     }
 
+    // ---------- Home notices the user closed ----------
+
+    private val _dismissedBanners = MutableStateFlow(searchPrefs.getStringSet("dismissed_banners", null).orEmpty().toSet())
+    val dismissedBanners: StateFlow<Set<String>> = _dismissedBanners.asStateFlow()
+
+    fun dismissBanner(key: String) {
+        val next = _dismissedBanners.value + key
+        _dismissedBanners.value = next
+        searchPrefs.edit().putStringSet("dismissed_banners", next).apply()
+    }
+
     /** Entries I paid for someone, with how much is still owed (oldest first). */
     val owedToMe: StateFlow<List<Pair<TransactionEntity, Long>>> = myTransactions
         .map { Totals.owedToMe(it) }

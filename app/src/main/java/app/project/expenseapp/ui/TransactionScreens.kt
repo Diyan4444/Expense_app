@@ -296,6 +296,7 @@ fun HomeScreen(
     val owed by vm.owedToMe.collectAsStateWithLifecycle()
     val unsynced by vm.unsynced.collectAsStateWithLifecycle()
     val update by vm.update.collectAsStateWithLifecycle()
+    val dismissed by vm.dismissedBanners.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val budgetList by vm.budgetTransactions.collectAsStateWithLifecycle()
     val pending by vm.pendingTransactions.collectAsStateWithLifecycle()
@@ -441,66 +442,76 @@ fun HomeScreen(
                         masked((if (received - spent < 0) "-" else "") + Money.format(kotlin.math.abs(received - spent))),
                         Modifier.weight(1f),
                     )
-                    HeroStat("Pending", "${pending.size}", Modifier.weight(1f))
                 }
             }
         }
 
-        if (overall == null) {
-            item {
-                Banner(Icons.Rounded.Tune, Palette.Mint, "Set a monthly budget", "See how much is left as you spend.", "Set", onBudgets)
-            }
-        }
-        if (setupMissing) {
-            item {
-                Banner(
-                    Icons.Rounded.Sms, Palette.Coral, "Auto-logging is off",
-                    "Allow SMS and notifications so UPI, card and bank payments log themselves.", "Set up", onSetup,
-                )
-            }
-        }
-        if (pending.isNotEmpty()) {
-            item {
-                Banner(
-                    Icons.Rounded.MarkEmailUnread, Palette.Amber,
+        // At most two notices, most urgent first, so recent transactions stay near the top.
+        val notices = buildList {
+            if (unsynced.isNotEmpty()) add(
+                HomeNotice(
+                    "unsynced", Icons.Rounded.CloudOff, Palette.Coral,
+                    "${unsynced.size} entr${if (unsynced.size == 1) "y" else "ies"} didn't reach your family",
+                    "Check your internet connection, then tap Retry.", "Retry", dismissible = false,
+                ) { vm.retrySync() },
+            )
+            if (setupMissing) add(
+                HomeNotice(
+                    "setup", Icons.Rounded.Sms, Palette.Coral, "Auto-logging is off",
+                    "Allow SMS and notifications so UPI, card and bank payments log themselves.", "Set up",
+                    dismissible = false, onClick = onSetup,
+                ),
+            )
+            if (pending.isNotEmpty()) add(
+                HomeNotice(
+                    "pending", Icons.Rounded.MarkEmailUnread, Palette.Amber,
                     "${pending.size} payment${if (pending.size == 1) "" else "s"} need a category",
-                    "So your charts and budgets stay accurate.", "Review", onPending,
+                    "So your charts and budgets stay accurate.", "Review", dismissible = false, onClick = onPending,
+                ),
+            )
+            update?.let { u ->
+                add(
+                    HomeNotice(
+                        "update-${u.version}", Icons.Rounded.SystemUpdate, Palette.Mint, "Version ${u.version} is available",
+                        "Download the new APK from GitHub and install it over this one. Your data stays.", "Get it",
+                    ) {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u.url)))
+                        vm.dismissUpdate()
+                    },
                 )
             }
+            if (overall == null) add(
+                HomeNotice(
+                    "budget", Icons.Rounded.Tune, Palette.Mint, "Set a monthly budget",
+                    "See how much is left as you spend.", "Set", onClick = onBudgets,
+                ),
+            )
+        }.filter { it.key !in dismissed }.take(2)
+        items(notices, key = { "n-" + it.key }) { n ->
+            Banner(
+                n.icon, n.tint, n.title, n.text, n.action, n.onClick,
+                onDismiss = if (n.dismissible) ({ vm.dismissBanner(n.key) }) else null,
+            )
         }
 
-        update?.let { u ->
-            item {
-                Banner(
-                    Icons.Rounded.SystemUpdate, Palette.Mint, "Version ${u.version} is available",
-                    "Download the new APK from GitHub and install it over this one. Your data stays.", "Get it",
-                ) {
-                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u.url)))
-                    vm.dismissUpdate()
+        // Shortcuts to the screens that used to hide behind banners and Settings.
+        item {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (owed.isNotEmpty()) {
+                    ShortcutChip(Icons.Rounded.People, Palette.Mint, "Owed " + masked(Money.format(owed.sumOf { it.second })), onOwed)
                 }
-            }
-        }
-
-        if (unsynced.isNotEmpty()) {
-            item {
-                Banner(
-                    Icons.Rounded.CloudOff, Palette.Coral,
-                    "${unsynced.size} entr${if (unsynced.size == 1) "y" else "ies"} didn't reach the family",
-                    "The server said no. If the security rules were just updated, publish them in Firebase, then retry.",
-                    "Retry", { vm.retrySync() },
+                ShortcutChip(
+                    Icons.Rounded.AutoGraph, Palette.Pink,
+                    SimpleDateFormat("MMMM", Locale.getDefault()).format(Date(lastReport)) + " report", onReport,
                 )
-            }
-        }
-
-        if (owed.isNotEmpty()) {
-            item {
-                val people = owed.mapNotNull { it.first.owedBy?.trim() }.distinct()
-                Banner(
-                    Icons.Rounded.People, Palette.Mint,
-                    "Owed to you: " + masked(Money.format(owed.sumOf { it.second })),
-                    people.take(3).joinToString(", ") + if (people.size > 3) " and ${people.size - 3} more" else "",
-                    "See", onOwed,
-                )
+                ShortcutChip(Icons.Rounded.Tune, Palette.Amber, "Budgets", onBudgets)
+                ShortcutChip(Icons.Rounded.Event, Palette.Teal, "Bills", onBills)
             }
         }
 
@@ -534,13 +545,6 @@ fun HomeScreen(
             }
         }
 
-        item {
-            Banner(
-                Icons.Rounded.AutoGraph, Palette.Pink,
-                SimpleDateFormat("MMMM", Locale.getDefault()).format(Date(lastReport)) + " report",
-                "Who spent the most, top categories and how the month went.", "Open", onReport,
-            )
-        }
 
         item { SectionHeader("Recent transactions", if (list.isNotEmpty()) "See all" else null, onAllTransactions) }
 
@@ -605,8 +609,40 @@ private fun HeroStat(label: String, value: String, modifier: Modifier) {
             .background(Color.White.copy(alpha = 0.28f))
             .padding(horizontal = 10.dp, vertical = 10.dp),
     ) {
-        Text(label, color = Color(0xFF1E0E02).copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
-        Text(value, color = Color(0xFF1E0E02), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = Color(0xFF1E0E02).copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium, maxLines = 2)
+        // Shrinks instead of cutting the amount off ("₹1,23,…") on narrow phones or with large text.
+        FitText(value, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), Color(0xFF1E0E02))
+    }
+}
+
+/** A thing Home may show at the top. Only the two most urgent are shown. */
+private class HomeNotice(
+    val key: String,
+    val icon: ImageVector,
+    val tint: Color,
+    val title: String,
+    val text: String,
+    val action: String,
+    val dismissible: Boolean = true,
+    val onClick: () -> Unit,
+)
+
+/** Small pill that opens a screen: Owed, Report, Budgets, Bills. */
+@Composable
+private fun ShortcutChip(icon: ImageVector, tint: Color, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(tint.copy(alpha = 0.12f))
+            .border(1.dp, tint.copy(alpha = 0.3f), CircleShape)
+            .clickable(onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint.readable(), modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
