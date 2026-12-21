@@ -86,6 +86,7 @@ private const val DELETED = "deleted"
 private const val REPORT = "report"
 private const val ALL = "all"
 private const val OWED = "owed"
+private const val SETTLE = "settle"
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -160,6 +161,7 @@ private fun MainShell(vm: MainViewModel, openRoute: StateFlow<String?>, onOpenHa
                     onAllTransactions = { nav.navigate(ALL) },
                     onReport = { nav.navigate(REPORT) },
                     onOwed = { nav.navigate(OWED) },
+                    onSettle = { nav.navigate(SETTLE) },
                 )
             } }
             composable(BottomTab.INSIGHTS.route) { Screen { InsightsScreen(vm, onReport = { nav.navigate(REPORT) }) } }
@@ -186,6 +188,9 @@ private fun MainShell(vm: MainViewModel, openRoute: StateFlow<String?>, onOpenHa
             }
             composable(OWED) {
                 Box(Modifier.navigationBarsPadding()) { OwedScreen(vm, onOpen = { nav.navigate("edit/$it") }) { nav.popBackStack() } }
+            }
+            composable(SETTLE) {
+                Box(Modifier.navigationBarsPadding()) { SettleScreen(vm) { nav.popBackStack() } }
             }
             composable(BUDGETS) {
                 Box(Modifier.navigationBarsPadding()) { BudgetsScreen(vm) { nav.popBackStack() } }

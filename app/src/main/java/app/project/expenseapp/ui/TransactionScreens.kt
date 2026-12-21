@@ -16,6 +16,7 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.material.icons.rounded.Balance
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -306,6 +307,7 @@ fun HomeScreen(
     onAllTransactions: () -> Unit,
     onReport: () -> Unit,
     onOwed: () -> Unit,
+    onSettle: () -> Unit = {},
 ) {
     val list by vm.shownTransactions.collectAsStateWithLifecycle()
     val owed by vm.owedToMe.collectAsStateWithLifecycle()
@@ -525,6 +527,7 @@ fun HomeScreen(
                     Icons.Rounded.AutoGraph, Palette.Pink,
                     SimpleDateFormat("MMMM", Locale.getDefault()).format(Date(lastReport)) + " report", onReport,
                 )
+                if (inFamily) ShortcutChip(Icons.Rounded.Balance, Palette.Sky, "Settle up", onSettle)
                 ShortcutChip(Icons.Rounded.Tune, Palette.Amber, "Budgets", onBudgets)
                 ShortcutChip(Icons.Rounded.Event, Palette.Teal, "Bills", onBills)
             }
