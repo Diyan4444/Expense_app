@@ -140,6 +140,7 @@ class MainActivity : FragmentActivity() {
             id > 0 -> openRoute.value = "edit/$id"
             screen == Notifications.SCREEN_REPORT -> openRoute.value = "report"
             screen == Notifications.SCREEN_BILLS -> openRoute.value = "bills"
+            screen == Notifications.SCREEN_INSIGHTS -> openRoute.value = "insights"
         }
         // Invite link (https://<project>.web.app/join/CODE or familyexpenses://join/CODE):
         // keep the code until the person is signed in; AppRoot then offers to join.

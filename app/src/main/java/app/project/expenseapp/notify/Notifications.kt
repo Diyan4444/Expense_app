@@ -47,10 +47,12 @@ object Notifications {
     const val EXTRA_OPEN_SCREEN = "open_screen"
     const val SCREEN_REPORT = "report"
     const val SCREEN_BILLS = "bills"
+    const val SCREEN_INSIGHTS = "insights"
 
     private const val REMINDER_NOTIFICATION_ID = 1
     private const val REPORT_NOTIFICATION_ID = 2
     private const val SUBSCRIPTIONS_NOTIFICATION_ID = 3
+    private const val WEEKLY_NOTIFICATION_ID = 4
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -137,6 +139,20 @@ object Notifications {
             .setAutoCancel(true)
             .build()
         post(context, REPORT_NOTIFICATION_ID, notification)
+    }
+
+    /** Sunday evening: what this week cost. Opens Insights. */
+    fun showWeekly(context: Context, summary: app.project.expenseapp.data.WeeklySummary.Summary) {
+        val text = app.project.expenseapp.data.WeeklySummary.text(summary)
+        val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_stat_expense)
+            .setContentTitle(app.project.expenseapp.data.WeeklySummary.title(summary))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(openScreenIntent(context, SCREEN_INSIGHTS, WEEKLY_NOTIFICATION_ID))
+            .setAutoCancel(true)
+            .build()
+        post(context, WEEKLY_NOTIFICATION_ID, notification)
     }
 
     /** Every 2 weeks: the subscriptions still running, so forgotten ones get cancelled. */

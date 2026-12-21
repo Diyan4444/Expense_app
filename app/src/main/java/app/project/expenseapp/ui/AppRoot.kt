@@ -120,6 +120,8 @@ private fun MainShell(vm: MainViewModel, openRoute: StateFlow<String?>, onOpenHa
             if (it == "bills") {
                 vm.pendingTab.value = 1
                 nav.switchTab(BottomTab.PENDING.route)
+            } else if (it == BottomTab.INSIGHTS.route) {
+                nav.switchTab(it)
             } else {
                 nav.navigate(it) { launchSingleTop = true }
             }

@@ -16,6 +16,8 @@
 
 package app.project.expenseapp.notify
 
+import app.project.expenseapp.data.payer
+import app.project.expenseapp.data.WeeklySummary
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -63,6 +65,18 @@ class ReminderReceiver : BroadcastReceiver() {
                     prefs.edit().putLong(KEY_SUBS_AT, now).apply()
                 }
 
+                // Sundays at 9 pm: this week's spending, once per week.
+                if (hour == 21 && WeeklySummary.isSunday(now) && ReminderScheduler.isWeeklyEnabled(appContext)) {
+                    val week = WeeklySummary.weekStart(now)
+                    if (prefs.getLong(KEY_WEEKLY_AT, 0L) < week) {
+                        val day = 24L * 60 * 60 * 1000
+                        suspend fun mine(from: Long, to: Long) = repo.listForBudgets(me, from, to).filter { it.payer == me }
+                        val summary = WeeklySummary.of(mine(now - 7 * day, now), mine(now - 14 * day, now - 7 * day))
+                        if (summary.payments > 0) Notifications.showWeekly(appContext, summary)
+                        prefs.edit().putLong(KEY_WEEKLY_AT, week).apply()
+                    }
+                }
+
                 repo.purgeOldDeleted()
                 if (hour in ReminderScheduler.REMINDER_HOURS) ReminderScheduler.schedule(appContext, hour)
             } finally {
@@ -75,6 +89,7 @@ class ReminderReceiver : BroadcastReceiver() {
         const val PREFS = "settings"
         const val KEY_REPORT_MONTH = "report_announced_month"
         const val KEY_SUBS_AT = "subscriptions_reminded_at"
+        const val KEY_WEEKLY_AT = "weekly_summary_week"
         const val SUBSCRIPTION_EVERY_MS = 14L * 24 * 60 * 60 * 1000
     }
 }

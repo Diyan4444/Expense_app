@@ -34,6 +34,17 @@ object ReminderScheduler {
     private const val PREFS = "settings"
     private const val KEY_ENABLED = "reminders_enabled"
 
+    private const val KEY_WEEKLY = "weekly_summary"
+
+    /** The Sunday 9 pm "your week" notification (rides on the 9 pm reminder alarm). */
+    fun isWeeklyEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_WEEKLY, true)
+
+    fun setWeeklyEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_WEEKLY, enabled).apply()
+        scheduleAll(context)
+    }
+
     fun isEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, true)
 
@@ -48,6 +59,7 @@ object ReminderScheduler {
             context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
     fun scheduleAll(context: Context) {
+        // The 9 pm alarm also carries the weekly summary, so keep it while either is on.
         REMINDER_HOURS.forEach { schedule(context, it) }
     }
 

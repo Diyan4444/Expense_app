@@ -16,6 +16,7 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Explore
 import app.project.expenseapp.ui.theme.readable
 import app.project.expenseapp.R
@@ -135,6 +136,7 @@ fun SettingsScreen(vm: MainViewModel, onBudgets: () -> Unit, onFamily: () -> Uni
     val exact = remember(refresh, resumeTick) { ReminderScheduler.canBeExact(context) }
     val lockAvailable = remember(resumeTick) { AppLock.isAvailable(context) }
     var remindersOn by remember { mutableStateOf(ReminderScheduler.isEnabled(context)) }
+    var weeklyOn by remember { mutableStateOf(ReminderScheduler.isWeeklyEnabled(context)) }
     var lockOn by remember { mutableStateOf(AppLock.isEnabled(context)) }
     var showRestrictedHelp by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
@@ -257,6 +259,21 @@ fun SettingsScreen(vm: MainViewModel, onBudgets: () -> Unit, onFamily: () -> Uni
                         onCheckedChange = {
                             remindersOn = it
                             ReminderScheduler.setEnabled(context, it)
+                        },
+                        colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
+                    )
+                },
+                onClick = null,
+            )
+            RowDivider()
+            SettingRow(
+                Icons.Rounded.DateRange, Palette.Sky, "Weekly summary", "Sundays at 9:00 pm: what the week cost and where it went",
+                trailing = {
+                    Switch(
+                        checked = weeklyOn,
+                        onCheckedChange = {
+                            weeklyOn = it
+                            ReminderScheduler.setWeeklyEnabled(context, it)
                         },
                         colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
                     )
