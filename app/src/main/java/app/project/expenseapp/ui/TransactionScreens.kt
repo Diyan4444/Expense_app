@@ -16,6 +16,13 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.animateFloat
@@ -566,7 +573,7 @@ fun HomeScreen(
             }
         }
 
-        transactionGroups(grouped, showPayer, names, onOpen)
+        transactionGroups(grouped, showPayer, names, onOpen, canDelete = { vm.canEdit(it) }, onDelete = { vm.delete(it.id) {} })
 
         if (list.size > HOME_RECENT) {
             item {
@@ -586,6 +593,9 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.transactionGroups(
     showPayer: Boolean,
     names: Map<String, String>,
     onOpen: (Long) -> Unit,
+    /** Swipe left to delete (with Undo). Null, or false for an entry, = no swipe. */
+    canDelete: ((TransactionEntity) -> Boolean)? = null,
+    onDelete: (TransactionEntity) -> Unit = {},
 ) {
     grouped.forEach { (day, entries) ->
         item(key = "h$day") {
@@ -603,7 +613,10 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.transactionGroups(
         }
         items(entries, key = { it.id }) { txn ->
             Box(Modifier.animateItem()) {
-                TransactionCard(txn, payerName = if (showPayer) names[txn.payer] ?: "Member" else null) { onOpen(txn.id) }
+                val card = @Composable {
+                    TransactionCard(txn, payerName = if (showPayer) names[txn.payer] ?: "Member" else null) { onOpen(txn.id) }
+                }
+                if (canDelete != null && canDelete(txn)) SwipeToDelete(onDelete = { onDelete(txn) }, content = card) else card()
             }
         }
     }
@@ -1442,6 +1455,44 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing") } },
         )
     }
+}
+
+/** Swipe an entry to the left to delete it; the snackbar then offers Undo. */
+@Composable
+private fun SwipeToDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val currentOnDelete by rememberUpdatedState(onDelete)
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                currentOnDelete()
+                true
+            } else {
+                false
+            }
+        },
+    )
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(start = 74.dp, end = 16.dp, top = 5.dp, bottom = 5.dp)
+                    .clip(MaterialTheme.shapes.large)
+                    .background(MaterialTheme.colorScheme.errorContainer),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Row(Modifier.padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Delete", color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(8.dp))
+                    Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                }
+            }
+        },
+    ) { content() }
 }
 
 /** Grey placeholder blocks, gently pulsing, while an entry loads. */

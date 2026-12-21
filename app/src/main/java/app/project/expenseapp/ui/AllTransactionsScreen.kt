@@ -234,7 +234,7 @@ fun AllTransactionsScreen(vm: MainViewModel, onOpen: (Long) -> Unit, onBack: () 
             }
         }
 
-        transactionGroups(grouped, showPayer, names, onOpen)
+        transactionGroups(grouped, showPayer, names, onOpen, canDelete = { vm.canEdit(it) }, onDelete = { vm.delete(it.id) {} })
 
         if (pages > 1) {
             item { Pager(current, pages, ::goTo) }
