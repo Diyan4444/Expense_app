@@ -80,7 +80,6 @@ class TransactionRepository(context: Context) {
     suspend fun byUuid(me: String, uuid: String): TransactionEntity? =
         dao.getByUuid(uuid)?.takeIf { it.userId == me || (it.familyId != null && it.familyId == family(me)?.familyId) }
 
-    suspend fun owedAndPaybacks(me: String) = dao.listOwedAndPaybacks(me)
 
     /** Sends entries the server refused once more (Home > "Retry"). */
     suspend fun repush(me: String, uuids: Collection<String>) {
@@ -268,7 +267,6 @@ class TransactionRepository(context: Context) {
     // ---------- Budgets ----------
 
     fun observeBudgets(owner: String) = budgetDao.observe(owner)
-    suspend fun listBudgets(owner: String) = budgetDao.list(owner)
 
     suspend fun setBudget(owner: String, category: String, limitPaise: Long) {
         val budget = BudgetEntity(userId = owner, category = category, limitPaise = limitPaise)

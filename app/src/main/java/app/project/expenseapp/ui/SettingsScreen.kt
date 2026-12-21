@@ -557,16 +557,6 @@ private fun StatusPill(on: Boolean) {
 }
 
 @Composable
-private fun SoonPill() {
-    Text(
-        "Coming next",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.labelMedium,
-        modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 12.dp, vertical = 6.dp),
-    )
-}
-
-@Composable
 private fun SettingRow(
     icon: ImageVector,
     tint: Color,

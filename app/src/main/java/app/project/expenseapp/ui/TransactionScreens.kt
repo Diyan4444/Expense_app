@@ -701,39 +701,6 @@ private fun ShortcutChip(icon: ImageVector, tint: Color, label: String, onClick:
     }
 }
 
-@Composable
-internal fun DayChip(top: String, bottom: String, selected: Boolean, dot: Boolean, icon: ImageVector?, onClick: () -> Unit) {
-    Column(
-        Modifier
-            .widthIn(min = 56.dp)
-            .heightIn(min = 76.dp)
-            .clip(MaterialTheme.shapes.large)
-            .then(
-                if (selected) Modifier.background(HeroBrush)
-                else Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            )
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        val color = if (selected) Color(0xFF1E0E02) else MaterialTheme.colorScheme.onSurface
-        Text(top, style = MaterialTheme.typography.labelMedium, color = color.copy(alpha = 0.75f), maxLines = 1)
-        if (icon != null) {
-            Icon(icon, contentDescription = "Pick a date", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-        } else if (bottom.isNotEmpty()) {
-            Text(bottom, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.Bold)
-        }
-        Box(
-            Modifier
-                .padding(top = 4.dp)
-                .size(5.dp)
-                .clip(CircleShape)
-                .background(if (dot) (if (selected) Color(0xFF1E0E02) else Palette.Tangerine) else Color.Transparent),
-        )
-    }
-}
-
 /** One bill / EMI row, used on Home and in the Bills tab. */
 @Composable
 fun BillRow(bill: CommitmentEntity, onClick: () -> Unit, trailing: @Composable () -> Unit = {}) {

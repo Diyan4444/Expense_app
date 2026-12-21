@@ -63,11 +63,6 @@ object ReminderScheduler {
         REMINDER_HOURS.forEach { schedule(context, it) }
     }
 
-    fun cancelAll(context: Context) {
-        val alarmManager = context.getSystemService(AlarmManager::class.java)
-        REMINDER_HOURS.forEach { alarmManager.cancel(pendingIntent(context, it)) }
-    }
-
     /** Sets the next alarm for [hour]; the receiver calls this again after each reminder. */
     fun schedule(context: Context, hour: Int) {
         val alarmManager = context.getSystemService(AlarmManager::class.java)

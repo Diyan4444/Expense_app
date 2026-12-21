@@ -172,20 +172,6 @@ fun SoftCard(
     )
 }
 
-/** Emoji in a tinted rounded square, like the setting rows in the reference designs. */
-@Composable
-fun EmojiTile(emoji: String, tint: Color, size: Dp = 44.dp, circle: Boolean = false) {
-    Box(
-        Modifier
-            .size(size)
-            .clip(if (circle) CircleShape else RoundedCornerShape(size * 0.32f))
-            .background(tint.copy(alpha = if (LocalIsDark.current) 0.18f else 0.22f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(emoji, fontSize = (size.value * 0.45f).sp)
-    }
-}
-
 /** Vector icon in a tinted rounded square (or circle). The app's one icon style. */
 @Composable
 fun IconTile(icon: ImageVector, tint: Color, size: Dp = 44.dp, circle: Boolean = false) {
