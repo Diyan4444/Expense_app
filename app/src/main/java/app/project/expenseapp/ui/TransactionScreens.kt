@@ -722,8 +722,21 @@ fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = 
     }
 }
 
+/**
+ * Tinted notice. With an [action] it is one big button; without one it is plain information and
+ * doesn't react to taps. [onDismiss] adds a close button.
+ */
 @Composable
-fun Banner(icon: ImageVector, tint: Color, title: String, text: String, action: String, onClick: () -> Unit) {
+fun Banner(
+    icon: ImageVector,
+    tint: Color,
+    title: String,
+    text: String,
+    action: String,
+    onClick: () -> Unit,
+    onDismiss: (() -> Unit)? = null,
+) {
+    val actionable = action.isNotEmpty()
     Row(
         Modifier
             .fillMaxWidth()
@@ -731,8 +744,8 @@ fun Banner(icon: ImageVector, tint: Color, title: String, text: String, action: 
             .clip(MaterialTheme.shapes.large)
             .background(tint.copy(alpha = 0.12f))
             .border(1.dp, tint.copy(alpha = 0.35f), MaterialTheme.shapes.large)
-            .clickable(onClick = onClick)
-            .padding(14.dp),
+            .then(if (actionable) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = if (onDismiss != null) 4.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconTile(icon, tint, size = 40.dp)
@@ -741,8 +754,15 @@ fun Banner(icon: ImageVector, tint: Color, title: String, text: String, action: 
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.width(8.dp))
-        Text(action, color = tint.readable(), fontWeight = FontWeight.Bold)
+        if (actionable) {
+            Spacer(Modifier.width(8.dp))
+            Text(action, color = tint.readable(), fontWeight = FontWeight.Bold)
+        }
+        if (onDismiss != null) {
+            IconButton(onClick = onDismiss) {
+                Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
