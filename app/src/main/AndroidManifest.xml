@@ -71,6 +71,17 @@
             </intent-filter>
         </service>
 
+        <!-- Lets the camera app save a receipt photo for us (content:// address, nothing public). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <receiver
             android:name=".quickadd.QuickAddWidget"
             android:exported="false"
