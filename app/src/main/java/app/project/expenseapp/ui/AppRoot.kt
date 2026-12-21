@@ -16,6 +16,8 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -128,7 +130,12 @@ private fun MainShell(vm: MainViewModel, openRoute: StateFlow<String?>, onOpenHa
         NavHost(
             navController = nav,
             startDestination = BottomTab.HOME.route,
-            modifier = Modifier.fillMaxSize().statusBarsPadding(),
+            // Tablets and phones in landscape: a centred column instead of lines stretched edge to edge.
+            modifier = Modifier
+                .fillMaxSize()
+                .wrapContentWidth(Alignment.CenterHorizontally)
+                .widthIn(max = 640.dp)
+                .statusBarsPadding(),
             enterTransition = { screenEnter() },
             exitTransition = { screenExit() },
             popEnterTransition = { screenPopEnter() },
