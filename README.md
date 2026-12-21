@@ -11,6 +11,31 @@
 
 ---
 
+## Contents
+
+1. [What it is](#what-it-is)
+2. [Quick start checklist](#quick-start-checklist)
+3. [Credentials and keys you need](#credentials-and-keys-you-need)
+4. [Step-by-step setup](#step-by-step-setup)
+   - [Step 1: Install the tools](#step-1-install-the-tools)
+   - [Step 2: Get the code](#step-2-get-the-code)
+   - [Step 3: Create your Firebase project](#step-3-create-your-firebase-project)
+   - [Step 4: Turn on sign-in](#step-4-turn-on-sign-in)
+   - [Step 5: Create the database and publish the security rules](#step-5-create-the-database-and-publish-the-security-rules)
+   - [Step 6: Run it from Android Studio](#step-6-run-it-from-android-studio)
+   - [Step 7: Build the APK](#step-7-build-the-apk)
+   - [Step 8: Install the APK on a phone](#step-8-install-the-apk-on-a-phone)
+   - [Step 9: First use on the phone](#step-9-first-use-on-the-phone)
+   - [Step 10: Invite links (optional)](#step-10-invite-links-optional)
+5. [Features and how to use them](#features-and-how-to-use-them)
+6. [Updating the app](#updating-the-app)
+7. [Troubleshooting](#troubleshooting)
+8. [Project layout](#project-layout)
+9. [Why it isn't on the Play Store](#why-it-isnt-on-the-play-store)
+10. [License](#license)
+
+---
+
 ## What it is
 
 Family Expenses is a private expense tracker for one household. Each person installs the app on their
@@ -26,6 +51,190 @@ shared spending, budgets, bills and a monthly report.
   only in your project.
 
 Requires Android 8.1 or newer.
+
+---
+
+## Quick start checklist
+
+Tick these off in order. Each one links to its detailed step.
+
+- [ ] Android Studio installed ([Step 1](#step-1-install-the-tools))
+- [ ] Code cloned and opened in Android Studio ([Step 2](#step-2-get-the-code))
+- [ ] Firebase project created and `google-services.json` placed in `app/` ([Step 3](#step-3-create-your-firebase-project))
+- [ ] Email/Password sign-in turned on ([Step 4](#step-4-turn-on-sign-in))
+- [ ] Firestore database created and `firestore.rules` published ([Step 5](#step-5-create-the-database-and-publish-the-security-rules))
+- [ ] App runs from Android Studio ([Step 6](#step-6-run-it-from-android-studio))
+- [ ] APK built ([Step 7](#step-7-build-the-apk)) and installed on each phone ([Step 8](#step-8-install-the-apk-on-a-phone))
+- [ ] SMS and notifications allowed on each phone ([Step 9](#step-9-first-use-on-the-phone))
+
+---
+
+## Credentials and keys you need
+
+**There is no `.env` file.** The app has no API keys to paste and needs **no GitHub token** to build or
+run. Everything it needs comes from one Firebase file, plus your own signing key if you build a
+release APK.
+
+| What | Needed? | Where you get it | Where it goes | Upload to GitHub? |
+|---|---|---|---|---|
+| **`google-services.json`** | **Yes** | Firebase console, [Step 3](#step-3-create-your-firebase-project) | `app/google-services.json` | **Never** (already in `.gitignore`) |
+| **Firebase Authentication** (Email/Password) | **Yes** | Firebase console, [Step 4](#step-4-turn-on-sign-in) | Turned on in Firebase, nothing to copy | Nothing to upload |
+| **Firestore security rules** | **Yes** | The `firestore.rules` file in this repo | Pasted into Firebase › Firestore › Rules | The file is public; that's fine |
+| **Debug SHA-1 fingerprint** | Only for "Continue with Google" | `gradlew signingReport`, [Step 3](#step-3-create-your-firebase-project) | Firebase › Project settings › Your apps › Add fingerprint | Not secret, not in the repo |
+| **Release keystore (`.jks`) and its passwords** | Only for a signed release APK | You create it, [Step 7](#step-7-build-the-apk) | Anywhere **outside** the project folder | **Never** (`*.jks` is in `.gitignore`) |
+| **Release SHA-1 / SHA-256** | Only for Google sign-in or direct-opening invite links on release builds | `keytool -list -v -keystore your-key.jks` | Firebase fingerprints; `hosting/public/.well-known/assetlinks.json` | Not secret |
+| **Firebase CLI login** | Only for invite links | `firebase login` on your computer, [Step 10](#step-10-invite-links-optional) | Stays on your computer | Nothing to upload |
+| **GitHub personal access token** | Only to **push** your own changes to GitHub over HTTPS | GitHub › Settings › Developer settings › Personal access tokens | Typed when `git push` asks for a password (or use GitHub Desktop) | **Never** put it in any file |
+
+What `google-services.json` contains: your Firebase project id, the app id and a Firebase API key.
+That API key only identifies your project; your data is protected by sign-in and by the security
+rules from Step 5. Keep the file out of GitHub anyway, so nobody else builds apps against your project.
+
+`local.properties` (the path to your Android SDK) is created by Android Studio by itself. It's also
+kept out of GitHub.
+
+---
+
+## Step-by-step setup
+
+### Step 1: Install the tools
+- **Android Studio** (latest stable): <https://developer.android.com/studio>. It includes the Android
+  SDK and the Java it needs.
+- **A Google account**, for Firebase. It's free.
+- **An Android phone** (8.1 or newer), plus a USB cable or any way to copy a file to the phone.
+- **Git** (optional, to clone): <https://git-scm.com>. Or download the code as a ZIP instead.
+
+### Step 2: Get the code
+1. On GitHub, click **Fork** to make your own copy (optional, but it lets you keep your changes).
+2. Clone it:
+   ```bash
+   git clone https://github.com/<your-username>/Expense_app.git
+   ```
+   Or use **Code › Download ZIP** and unzip it.
+3. In Android Studio: **File › Open** › pick the `Expense_app` folder.
+4. Wait for the first **Gradle sync** to finish (bottom-right progress bar). The first time it downloads
+   several hundred MB.
+
+> **Sync fails with `jlink ... does not exist`?** Go to **File › Settings › Build, Execution,
+> Deployment › Build Tools › Gradle**, set **Gradle JDK** to **jbr-21**, click OK and sync again.
+>
+> **Sync fails with `File google-services.json is missing`?** That's expected until you finish Step 3.
+
+### Step 3: Create your Firebase project
+1. Open the [Firebase console](https://console.firebase.google.com/) › **Create a project**. Any name
+   works. Google Analytics isn't needed.
+2. Click the **Android** icon to add an app:
+   - **Package name:** `app.project.expenseapp` (or your own, see [Changing the package name](#changing-the-package-name)).
+   - **Debug signing certificate SHA-1** (only needed for "Continue with Google"): in Android Studio
+     open the **Terminal** tab at the bottom and run
+     ```bash
+     ./gradlew signingReport        # Mac / Linux
+     gradlew signingReport          # Windows
+     ```
+     then copy the `SHA1` value under `Variant: debug`.
+3. Click **Download google-services.json** and put the file in the **`app/`** folder, next to
+   `app/build.gradle.kts`:
+   ```
+   Expense_app/
+   └── app/
+       ├── build.gradle.kts
+       └── google-services.json   ← here
+   ```
+4. Skip the remaining "Add Firebase SDK" screens. The project is already set up.
+5. Back in Android Studio, click **File › Sync Project with Gradle Files**.
+
+### Step 4: Turn on sign-in
+1. Firebase console › **Build › Authentication › Get started**.
+2. **Sign-in method** › **Email/Password** › Enable › Save.
+3. Optional, for "Continue with Google": **Google** › Enable › pick a support email › Save. Then
+   download `google-services.json` again (**Project settings › Your apps**) and replace the one in
+   `app/`. Without this, the app simply hides the Google button.
+
+### Step 5: Create the database and publish the security rules
+1. Firebase console › **Build › Firestore Database › Create database**.
+2. If asked for an edition, choose **Standard**. Pick a location near you (for India: `asia-south1`,
+   Mumbai). It can't be changed later.
+3. Start in **production mode**.
+4. Open the **Rules** tab, delete everything there, paste the full contents of
+   [`firestore.rules`](firestore.rules) and click **Publish**.
+
+> Without these rules the family features won't work, and test-mode rules would let anyone read your
+> data. **Publish them again every time `firestore.rules` changes** in a new version.
+
+### Step 6: Run it from Android Studio
+**On your phone (recommended):**
+1. On the phone, open **Settings › About phone** and tap **Build number** 7 times to unlock Developer
+   options, then turn on **USB debugging** in Developer options.
+   - Samsung: **Settings › About phone › Software information › Build number**.
+   - Xiaomi/Redmi/POCO: tap **OS version** (MIUI/HyperOS) 7 times instead, and also turn on
+     **Install via USB** and **USB debugging (Security settings)**.
+2. Connect the phone with USB and accept the "Allow USB debugging?" prompt on it.
+3. In Android Studio pick the phone in the device list at the top, then press **Run ▶**.
+
+**On an emulator:** **Tools › Device Manager › Create device**, pick a phone (for example Pixel 8a),
+download a system image, then press **Run ▶**. Emulators can't receive real bank SMS, so use
+**+** to add entries by hand.
+
+### Step 7: Build the APK
+**Option A: debug APK** (quickest; fine for your own family)
+1. **Build › Generate App Bundles or APKs › Generate APKs**
+   (older Android Studio: **Build › Build Bundle(s) / APK(s) › Build APK(s)**).
+2. When it finishes, click **locate** in the popup. The file is
+   `app/build/outputs/apk/debug/app-debug.apk`.
+
+**Option B: signed release APK** (smaller and faster; recommended for sharing)
+1. **Build › Generate Signed App Bundle or APK** › **APK** › Next.
+2. **Create new...** key store. Save the `.jks` file somewhere safe **outside** the project folder and
+   write down both passwords. Every future update must be signed with the same key, or phones will
+   refuse to install it over the old version.
+3. Choose **release** › Create. The file is `app/release/app-release.apk`.
+4. For Google sign-in on release builds, add the release SHA-1 in Firebase
+   (**Project settings › Your apps › Add fingerprint**). Get it with:
+   ```bash
+   keytool -list -v -keystore path/to/your-key.jks
+   ```
+
+### Step 8: Install the APK on a phone
+1. Send the APK to the phone: WhatsApp it to yourself, upload to Google Drive, copy over USB, or attach
+   it to a GitHub Release (see [Updating the app](#updating-the-app)).
+2. Tap the file on the phone. Android asks to allow installs from that app (Files, Chrome, WhatsApp...).
+   Allow it, go back and tap **Install**.
+3. If Play Protect warns about an unknown app, tap **More details › Install anyway**. That's normal for
+   apps installed outside the Play Store.
+
+### Step 9: First use on the phone
+1. Open **Family Expenses** and **create an account** (email and password), then verify your email
+   from the link Firebase sends.
+2. Allow **notifications** when asked.
+3. **Allow SMS (Android 13 and newer).** Android blocks SMS access for apps installed outside the Play
+   Store until you allow it:
+   **Settings › Apps › Family Expenses › ⋮ (top right) › Allow restricted settings**, then in the app
+   turn on **Settings › Read bank SMS**. The app shows these steps too.
+4. **Xiaomi, Redmi, POCO, Vivo, Oppo, Realme, Samsung:** these phones stop background apps. For SMS
+   logging and reminders to work on time, open **Settings › Apps › Family Expenses** and set
+   **Autostart: on** (where offered) and **Battery: Unrestricted / No restrictions**.
+5. **Start or join a family:** **Settings › Family group**. Create one and share the code or WhatsApp
+   link, or join with someone else's code.
+6. Make a test payment (or wait for your next UPI payment): it shows up on Home with a notification.
+
+### Step 10: Invite links (optional)
+Invite links like `https://your-project-id.web.app/join/K7P2QX` need a small web page on Firebase
+Hosting (free plan). Without it, people can still join by typing the code.
+1. Install [Node.js](https://nodejs.org), then the Firebase tools:
+   ```bash
+   npm install -g firebase-tools
+   ```
+2. In the project folder, sign in and deploy:
+   ```bash
+   firebase login
+   firebase deploy --only hosting --project your-project-id
+   ```
+   Your project id is `project_id` in `app/google-services.json`.
+3. In `hosting/public/join.html`, set `APK_URL` to where you publish your APK (your GitHub repository's
+   Releases page), then deploy again.
+4. To make links open the app directly (instead of the web page's **Open in the app** button), put your
+   signing key's SHA-256 fingerprint in `hosting/public/.well-known/assetlinks.json` and deploy again.
+   Get it from `gradlew signingReport` (debug) or `keytool` (release).
 
 ---
 
@@ -85,127 +294,66 @@ Requires Android 8.1 or newer.
 
 ---
 
-## Install, build and run
+## Updating the app
+1. Get the latest code: `git pull` (or download the ZIP again).
+2. If `firestore.rules` changed, paste it into **Firebase › Firestore › Rules** and **Publish**.
+3. Build a new APK the same way ([Step 7](#step-7-build-the-apk)) and install it over the old one.
+   Your data stays. A release APK must be signed with **the same key** as before.
 
-You build your own copy of the app. The first time takes about 30 to 45 minutes.
+**Let everyone's app tell them about updates:** on GitHub open **Releases › Draft a new release**,
+create a tag that matches `versionName` in `app/build.gradle.kts` (for example `v0.2.0`), attach the
+APK and publish. The app checks once a day and shows a banner on Home. Forks: set `REPO` in
+`app/src/main/java/app/project/expenseapp/util/UpdateCheck.kt` to your own `owner/repository`.
 
-### What you need
-- A Windows, Mac or Linux computer
-- [Android Studio](https://developer.android.com/studio) (latest stable version)
-- A Google account (for Firebase; free)
-- An Android phone (8.1 or newer), plus a USB cable or any way to copy a file to the phone
-
-### Step 1: Get the code
-1. On GitHub, click **Fork** to make your own copy (optional, but it lets you keep your changes).
-2. Clone it:
-   ```bash
-   git clone https://github.com/<your-username>/Expense_app.git
-   ```
-   Or use **Code › Download ZIP** and unzip it.
-3. Open Android Studio › **Open** › select the `Expense_app` folder. Wait for the first Gradle sync to
-   finish; it downloads several hundred MB the first time.
-
-> **If the sync fails with `jlink ... does not exist`:** go to **File › Settings › Build, Execution,
-> Deployment › Build Tools › Gradle**, set **Gradle JDK** to **jbr-21** (Android Studio's built-in Java),
-> click OK and sync again.
-
-### Step 2: Create your Firebase project
-1. Open the [Firebase console](https://console.firebase.google.com/) › **Create a project**. Any name
-   works; Google Analytics isn't needed.
-2. Click the **Android** icon to add an app:
-   - **Package name:** `app.project.expenseapp` (or your own; see *Changing the package name* below)
-   - **Debug signing certificate SHA-1** (needed for Google sign-in): in Android Studio open the
-     **Terminal** tab at the bottom and run
-     ```bash
-     ./gradlew signingReport        # Mac / Linux
-     gradlew signingReport          # Windows
-     ```
-     and copy the `SHA1` value under `Variant: debug`.
-3. Click **Download google-services.json** and put the file in the **`app/`** folder of the project,
-   next to `app/build.gradle.kts`. This file is in `.gitignore`, so it is never uploaded to GitHub.
-4. Skip the remaining "Add Firebase SDK" steps; the project is already set up.
-
-### Step 3: Turn on sign-in
-1. Firebase console › **Build › Authentication › Get started**.
-2. **Sign-in method** › **Email/Password** › Enable › Save.
-3. Optional, for "Continue with Google": **Google** › Enable › pick a support email › Save. Then download
-   `google-services.json` again (Project settings › Your apps) and replace the one in `app/`.
-   Without Google enabled, the app simply hides the Google button.
-
-### Step 4: Create the database and its security rules
-1. Firebase console › **Build › Firestore Database › Create database**.
-2. If asked for an edition, choose **Standard**. Pick a location near you (for India: `asia-south1`,
-   Mumbai). It can't be changed later.
-3. Start in **production mode**.
-4. Open the **Rules** tab, delete everything there, paste the full contents of
-   [`firestore.rules`](firestore.rules) from this repository and click **Publish**.
-   Without these rules the family features won't work, and test-mode rules would let anyone read your data.
-
-### Step 4b: Turn on invite links (optional, free)
-Invite links like `https://your-project-id.web.app/join/K7P2QX` need a tiny web page on Firebase
-Hosting (free plan). Without it, people can still join by typing the code.
-1. Install Node.js, then the Firebase tools: `npm install -g firebase-tools`.
-2. In the project folder run `firebase login`, then
-   `firebase deploy --only hosting --project your-project-id`
-   (your project id is in `app/google-services.json` as `project_id`).
-3. In `hosting/public/join.html`, set `APK_URL` to the page where you publish your APK
-   (your GitHub repository's Releases page).
-4. To make links open the app directly (instead of the web page with an **Open in the app** button),
-   put your signing key's SHA-256 fingerprint in `hosting/public/.well-known/assetlinks.json` and deploy
-   again. Get it in Android Studio: **Gradle › app › Tasks › android › signingReport** (or
-   `./gradlew signingReport`); use the fingerprint of the key you build the APK with (debug or release).
-
-### Step 5: Try it on your phone
-1. On the phone, open **Settings › About phone** and tap **Build number** 7 times to unlock Developer
-   options. Then turn on **USB debugging** in Developer options.
-   On Xiaomi/Redmi/POCO: tap **OS version** (MIUI/HyperOS) 7 times instead, and also turn on
-   **Install via USB**.
-2. Connect the phone, accept the prompt on it, pick the phone in the device list at the top of
-   Android Studio and press **Run ▶**.
-
-### Step 6: Build an APK to share
-**Debug APK** (quickest, fine for your own family)
-1. **Build › Generate App Bundles or APKs › Generate APKs**
-   (older Android Studio: **Build › Build Bundle(s) / APK(s) › Build APK(s)**).
-2. Click **locate** in the popup when it finishes. The file is
-   `app/build/outputs/apk/debug/app-debug.apk`.
-
-**Signed release APK** (smaller and faster; recommended)
-1. **Build › Generate Signed App Bundle or APK** › **APK** › Next.
-2. **Create new...** key store. Save the `.jks` file somewhere safe **outside** the project folder and
-   keep the passwords. Every future update must be signed with the same key, or phones will refuse it.
-3. Choose **release** › Create. The file is `app/release/app-release.apk`.
-4. For Google sign-in on release builds, add the release SHA-1 in Firebase
-   (**Project settings › Your apps › Add fingerprint**). Get it with:
-   ```bash
-   keytool -list -v -keystore path/to/your-key.jks
-   ```
-
-### Step 7: Install the APK on each phone
-1. Send the APK to the phone (WhatsApp to yourself, Google Drive, USB, Bluetooth...).
-2. Tap it. Android asks you to allow installs from that app (Files, Chrome, WhatsApp...). Allow it, then
-   tap **Install**.
-3. Open **Family Expenses**, create an account and allow notifications.
-4. **Allow SMS (Android 13 and newer):** Android blocks SMS access for apps installed outside the Play
-   Store. Go to **Settings › Apps › Family Expenses › ⋮ (top right) › Allow restricted settings**, then
-   turn on **Read bank SMS** in the app's Settings. The app shows these steps too.
-5. **Xiaomi, Redmi, POCO, Vivo, Oppo, Realme:** these phones stop background apps aggressively. For
-   SMS logging and reminders to work on time, open **Settings › Apps › Family Expenses** and set
-   **Autostart: on** and **Battery saver: No restrictions**.
-
-### Updating
-Get the latest code (`git pull`), build a new APK the same way and install it over the old one. Your
-data stays. A release APK must be signed with the same key as before. If `firestore.rules` changed, paste
-it into the Firebase console and **Publish** again.
-
-To let everyone's app tell them about an update, publish the APK as a GitHub Release whose tag is the
-new `versionName` (for example `v0.2.0`). Forks: set `REPO` in
-`app/src/main/java/app/project/expenseapp/util/UpdateCheck.kt` to your own repository.
-
-### Changing the package name (optional)
+### Changing the package name
 To make your own variant, change `applicationId` in `app/build.gradle.kts`, register that package name in
-Firebase (Step 2) and download a new `google-services.json`. Also change `package_name` in
-`hosting/public/.well-known/assetlinks.json` and `PACKAGE` in `hosting/public/join.html`.
+Firebase ([Step 3](#step-3-create-your-firebase-project)) and download a new `google-services.json`.
+Also change `package_name` in `hosting/public/.well-known/assetlinks.json` and `PACKAGE` in
+`hosting/public/join.html`.
+
+---
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `File google-services.json is missing` | Put the file from [Step 3](#step-3-create-your-firebase-project) in `app/`, then **File › Sync Project with Gradle Files**. |
+| `jlink ... does not exist` | **File › Settings › Build Tools › Gradle › Gradle JDK › jbr-21**. |
+| Sign-up fails or "operation not allowed" | Email/Password isn't turned on: [Step 4](#step-4-turn-on-sign-in). |
+| "Continue with Google" doesn't appear or fails | Turn on Google in Firebase, add your SHA-1, download `google-services.json` again. |
+| Family code says "Making your code…" or "permission" errors | Publish the latest `firestore.rules`: [Step 5](#step-5-create-the-database-and-publish-the-security-rules). |
+| Home shows "entries didn't reach the family" | Same cause: publish the rules, then tap **Retry**. |
+| SMS payments don't appear | Allow restricted settings and **Read bank SMS** ([Step 9](#step-9-first-use-on-the-phone)); set battery to unrestricted. |
+| "App not installed" when updating | The new APK was signed with a different key. Use the same keystore, or uninstall the old app first (back up first: **Settings › Back up to a file**). |
+| Invite link opens a web page instead of the app | Normal until you add your SHA-256 to `assetlinks.json` ([Step 10](#step-10-invite-links-optional)). The page's **Open in the app** button still works. |
+
+---
+
+## Project layout
+
+```
+Expense_app/
+├── app/                          the Android app
+│   ├── build.gradle.kts          version, package name, dependencies
+│   ├── google-services.json      your Firebase file (you add it; never committed)
+│   └── src/
+│       ├── main/java/app/project/expenseapp/
+│       │   ├── data/             database, totals, search, backups
+│       │   ├── family/           family groups, sync, invite links
+│       │   ├── sms/              reading bank SMS
+│       │   ├── notify/           notifications and reminders
+│       │   ├── quickadd/         widget and quick-settings tile
+│       │   └── ui/               all screens, animations, theme
+│       ├── test/                 unit tests (right-click › Run Tests)
+│       └── androidTest/          on-device tests
+├── firestore.rules               security rules to paste into Firebase
+├── firebase.json, hosting/       optional invite-link web page
+├── docs/                         images for this README
+├── LICENSE, NOTICE               Apache 2.0 licence and credits
+└── README.md
+```
+
+To run the unit tests: right-click `app/src/test` › **Run Tests**, or run `gradlew testDebugUnitTest`.
 
 ---
 
