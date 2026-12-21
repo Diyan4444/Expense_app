@@ -254,7 +254,9 @@ Hosting (free plan). Without it, people can still join by typing the code.
 | **Money coming in** | Choose **Income** and pick what it was. The choices come in three groups. **Money coming back** (Paid back to me, Refund, Reimbursement, Cashback, Deposit returned) lowers your spending and never counts as income; link it to the purchase it belongs to. **Income** (Salary, Stipend, Pocket money, Freelance, Interest, Gift received...) counts as income. **Not counted** (Self-transfer, Borrowed money) is neither. |
 | **Paid for someone** | Paid for a friend? On that expense switch on **Paid for someone else**, type who owes you and how much. Home shows **Owed to you**; open it to send a reminder or tap **Got it back**. When their UPI payment arrives, the app recognises the name and suggests linking it. |
 | **Tags** | Write hashtags in the note, like `Dinner #goatrip`. The entry is tagged `goatrip`. |
-| **Edit or delete** | Tap any entry. Only the person who added it can change or delete it. Deleted entries stay in **Settings › Recently deleted** for 30 days. |
+| **Edit or delete** | Tap any entry. Only the person who added it can change or delete it. Or swipe an entry left to delete it; the message at the bottom offers **Undo**. Deleted entries stay in **Settings › Recently deleted** for 30 days. Leaving an entry with unsaved changes asks before throwing them away. |
+| **Receipt photos** | In an entry, tap **Take photo** or **Choose photo**. The photo is shrunk and kept in the app's private storage on this phone only (it is not uploaded or shared with the family, and not in backup files). Entries with a photo show a small receipt icon; tap the photo to see it full screen. |
+| **Same shop, same category** | After you pick a category for a payment, the app offers to file the other waiting payments to the same shop or person the same way. |
 | **Search** | Tap the magnifier on Home (or **See all**). Search by word (`swiggy`, `petrol`, a person), by tag (`#goatrip`), by amount (`>500`, `<200`) or by month (`march`), and combine them. Filter money in or out, or pick a day. The total of what you found is shown on top. 20 entries per page. |
 | **Hide amounts** | Tap the eye on Home to hide the money figures while showing the app to someone. |
 
@@ -265,11 +267,12 @@ Hosting (free plan). Without it, people can still join by typing the code.
 | **Bills, EMIs, insurance, recurring income** | **Pending › Bills & income** › add one and choose how often it repeats. Tap **Mark paid** (or **Mark received** for income). If the bank SMS already came in, it is linked instead of logged twice. |
 | **Subscriptions** | When adding a bill, switch on **Subscription** (Netflix, Spotify, apps). Every 2 weeks one reminder lists what's still running, so you can cancel what you don't use. |
 | **Reminders** | At 3 pm and 9 pm: add today's cash spends and see bills due. Turn off in **Settings › Daily reminders**. |
+| **Weekly summary** | Sundays at 9 pm: what the week cost, where most of it went, and the change from last week. Tap it to open Insights. Turn off in **Settings › Weekly summary**. |
 
 ### Reports
 | Feature | How to use it |
 |---|---|
-| **Insights** | The **Insights** tab: spending by category, by family member and by payment method, the last 6 months, and income vs spending. The charts are interactive: tap a donut slice or a category to see its amount, drag along the 6-month line, tap a month's bars. |
+| **Insights** | The **Insights** tab: spending by category, by family member and by payment method, the last 6 months, and income vs spending. The charts are interactive: tap a donut slice or a category to see its amount, drag along the 6-month line, tap a month's bars. **Day by day** shows the month as a calendar, darker on days you spent more; tap a day for its total. |
 | **Monthly report** | A notification on the 1st of every month. The report is a set of swipeable cards: total and change from last month, who spent the most, top categories, biggest spend, budgets and subscriptions. Open it any time from Home or Insights; switch months with the arrows. Tap the PDF icon to save the month as a PDF. |
 | **Mine / Family** | In a family, the toggle on Home, Insights and All transactions switches between your own entries and the whole family's. |
 
@@ -281,6 +284,7 @@ Hosting (free plan). Without it, people can still join by typing the code.
 | **Join** | Tap the invite link (sign in or create an account first if asked), or type the code in **Settings › Family › Join with a code**. Choose whether to share all your earlier entries, only this month's, or none. |
 | **Approval** | By default an Owner or Admin approves each person who joins. Turn on **Join without approval** to let people with the code in at once. |
 | **Roles** | **Owner** (everything), **Admin** (invite, approve, manage budgets and bills), **Member** (add and share entries), **Viewer** (view only). Tap a member to change their role or remove them. |
+| **Settle up** | Home › **Settle up** (in a family): this month's shared spending split equally, what each person paid, and the fewest payments that even it out. **Share with the family** sends the list. It is only a suggestion; the app never moves money. Private entries are left out. |
 | **Limits** | One family per person, up to 15 members. Each entry is shared with the family or kept **Only me**. **Paid by** records a payment made by another member. |
 
 ### Your data
@@ -293,6 +297,8 @@ Hosting (free plan). Without it, people can still join by typing the code.
 | **Delete account** | **Settings › Delete account** removes your sign-in, your family membership and your data on the phone. |
 | **Updates** | When a newer version is published on the project's GitHub Releases page, Home shows a banner with a link to it. |
 | **About & licences** | **Settings › About & licences** shows the app version, its licence and the open-source libraries it uses. |
+| **App tour** | Four cards on first launch explain auto-logging, money in, tags and search, and families. Replay it from **Settings › Show the app tour**. |
+| **Accessibility** | The app follows the phone's font size (up to twice as big), works with TalkBack (tabs, toggles and charts are read out), and keeps text readable in both light and dark themes. |
 
 ---
 
@@ -303,7 +309,7 @@ Hosting (free plan). Without it, people can still join by typing the code.
    Your data stays. A release APK must be signed with **the same key** as before.
 
 **Let everyone's app tell them about updates:** on GitHub open **Releases › Draft a new release**,
-create a tag that matches `versionName` in `app/build.gradle.kts` (for example `v0.2.0`), attach the
+create a tag that matches `versionName` in `app/build.gradle.kts` (for example `v0.3.0`), attach the
 APK and publish. The app checks once a day and shows a banner on Home. Forks: set `REPO` in
 `app/src/main/java/app/project/expenseapp/util/UpdateCheck.kt` to your own `owner/repository`.
 
@@ -324,7 +330,7 @@ Also change `package_name` in `hosting/public/.well-known/assetlinks.json` and `
 | "Continue with Google" fails or does nothing | Turn on Google in Firebase, add the SHA-1 of the key the APK was built with (debug or release), then download `google-services.json` again and rebuild: [Step 4](#step-4-turn-on-sign-in). |
 | Google sign-in says no account | Add a Google account to the phone (**Settings › Accounts**). On an emulator, use a system image with Google Play. |
 | Family code says "Making your code…" or "permission" errors | Publish the latest `firestore.rules`: [Step 5](#step-5-create-the-database-and-publish-the-security-rules). |
-| Home shows "entries didn't reach the family" | Same cause: publish the rules, then tap **Retry**. |
+| Home shows "entries didn't reach your family" | Same cause: publish the rules, then tap **Retry**. |
 | SMS payments don't appear | Allow restricted settings and **Read bank SMS** ([Step 9](#step-9-first-use-on-the-phone)); set battery to unrestricted. |
 | "App not installed" when updating | The new APK was signed with a different key. Use the same keystore, or uninstall the old app first (back up first: **Settings › Back up to a file**). |
 | Invite link opens a web page instead of the app | Normal until you add your SHA-256 to `assetlinks.json` ([Step 10](#step-10-invite-links-optional)). The page's **Open in the app** button still works. |
