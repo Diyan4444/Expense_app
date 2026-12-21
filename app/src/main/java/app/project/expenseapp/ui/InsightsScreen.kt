@@ -771,7 +771,7 @@ private fun IncomeSpendBars(months: List<MonthTotals>, incomeColor: Color, spend
  * its total. Uses the phone's first day of the week.
  */
 @Composable
-private fun SpendCalendar(monthStart: Long, txns: List<TransactionEntity>, modifier: Modifier = Modifier) {
+internal fun SpendCalendar(monthStart: Long, txns: List<TransactionEntity>, modifier: Modifier = Modifier) {
     val cal = remember(monthStart) { Calendar.getInstance().apply { timeInMillis = monthStart } }
     val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
     val firstDow = cal.firstDayOfWeek

@@ -1503,7 +1503,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
 
 /** Optional receipt photo: take one or pick one; it stays in this phone's private storage. */
 @Composable
-private fun ReceiptSection(name: String, editable: Boolean, onChange: (String) -> Unit) {
+internal fun ReceiptSection(name: String, editable: Boolean, onChange: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
