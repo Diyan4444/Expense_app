@@ -16,6 +16,7 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.animation.AnimatedVisibility
@@ -70,12 +71,18 @@ import kotlinx.coroutines.flow.StateFlow
 fun AppRoot(vm: MainViewModel, openRoute: StateFlow<String?>, onOpenHandled: () -> Unit) {
     val user by vm.user.collectAsStateWithLifecycle()
 
-    val current = user
-    when {
-        current == null -> AuthScreen(vm)
-        else -> {
-            val tour by vm.showTour.collectAsStateWithLifecycle()
-            if (tour) OnboardingTour(onDone = vm::finishTour) else MainShell(vm, openRoute, onOpenHandled)
+    val tour by vm.showTour.collectAsStateWithLifecycle()
+    val stage = when {
+        user == null -> 0 // sign in
+        tour -> 1 // first-run tour
+        else -> 2 // the app
+    }
+    // Sign-in, tour and app fade into each other instead of jumping.
+    Crossfade(targetState = stage, animationSpec = tween(Motion.MEDIUM), label = "rootStage") { s ->
+        when (s) {
+            0 -> AuthScreen(vm)
+            1 -> OnboardingTour(onDone = vm::finishTour)
+            else -> MainShell(vm, openRoute, onOpenHandled)
         }
     }
 }
