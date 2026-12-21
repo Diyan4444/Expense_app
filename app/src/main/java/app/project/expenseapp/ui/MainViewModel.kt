@@ -502,8 +502,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Deletes at once, with Undo in the snackbar (puts the same budget back). */
     fun deleteBudget(budget: BudgetEntity) {
-        viewModelScope.launch { repo.deleteBudget(budget) }
+        viewModelScope.launch {
+            repo.deleteBudget(budget)
+            _message.value = UiMessage("Budget deleted", "Undo") {
+                viewModelScope.launch { repo.setBudget(budget.userId, budget.category, budget.limitPaise) }
+            }
+        }
     }
 
     // ---------- Bills and recurring income ----------
@@ -516,8 +522,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Deletes at once, with Undo in the snackbar (saves the same bill or income again). */
     fun deleteCommitment(c: CommitmentEntity) {
-        viewModelScope.launch { repo.deleteCommitment(c) }
+        viewModelScope.launch {
+            repo.deleteCommitment(c)
+            _message.value = UiMessage("${c.title} deleted", "Undo") {
+                viewModelScope.launch { repo.saveCommitment(c.copy(id = 0L)) }
+            }
+        }
     }
 
     fun markPaid(c: CommitmentEntity) {
