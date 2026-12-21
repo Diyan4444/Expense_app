@@ -16,6 +16,7 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -340,19 +341,29 @@ fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
             .clip(CircleShape)
             .background(if (enabled) HeroBrush else SolidColor(MaterialTheme.colorScheme.surfaceContainerHighest))
             .clickable(interactionSource = press, indication = ripple(), enabled = enabled && !busy) {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                // A light "confirm" tick, not the heavy long-press buzz.
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 onClick()
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            if (busy) "Please wait…" else text,
-            color = if (enabled) Color(0xFF1E0E02) else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-        )
+        val ink = if (enabled) Color(0xFF1E0E02) else MaterialTheme.colorScheme.onSurfaceVariant
+        Row(
+            Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (busy) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.5.dp, color = ink)
+                Spacer(Modifier.width(10.dp))
+            }
+            Text(
+                if (busy) "Please wait…" else text,
+                color = ink,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
