@@ -218,6 +218,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchPrefs.edit().putBoolean("hide_amounts", on).apply()
     }
 
+    // ---------- First-run tour ----------
+
+    private val _showTour = MutableStateFlow(!searchPrefs.getBoolean("tour_done", false))
+    /** True until the tour has been finished or skipped once. */
+    val showTour: StateFlow<Boolean> = _showTour.asStateFlow()
+
+    fun finishTour() {
+        _showTour.value = false
+        searchPrefs.edit().putBoolean("tour_done", true).apply()
+    }
+
+    fun replayTour() { _showTour.value = true }
+
     // ---------- Home notices the user closed ----------
 
     private val _dismissedBanners = MutableStateFlow(searchPrefs.getStringSet("dismissed_banners", null).orEmpty().toSet())

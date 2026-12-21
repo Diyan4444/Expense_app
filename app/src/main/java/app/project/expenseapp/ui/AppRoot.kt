@@ -76,7 +76,10 @@ fun AppRoot(vm: MainViewModel, openRoute: StateFlow<String?>, onOpenHandled: () 
     when {
         current == null -> AuthScreen(vm)
         needsVerification -> VerifyEmailScreen(vm, current.email ?: "your email")
-        else -> MainShell(vm, openRoute, onOpenHandled)
+        else -> {
+            val tour by vm.showTour.collectAsStateWithLifecycle()
+            if (tour) OnboardingTour(onDone = vm::finishTour) else MainShell(vm, openRoute, onOpenHandled)
+        }
     }
 }
 

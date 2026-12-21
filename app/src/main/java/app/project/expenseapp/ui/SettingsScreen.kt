@@ -16,6 +16,7 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.material.icons.rounded.Explore
 import app.project.expenseapp.ui.theme.readable
 import app.project.expenseapp.R
 import androidx.compose.foundation.layout.heightIn
@@ -382,6 +383,11 @@ fun SettingsScreen(vm: MainViewModel, onBudgets: () -> Unit, onFamily: () -> Uni
                 Icons.Rounded.Info, Palette.Teal, "About & licences",
                 "Version, Apache License 2.0, open-source libraries",
                 trailing = { Chevron() }, onClick = { showAbout = true },
+            )
+            SettingRow(
+                Icons.Rounded.Explore, Palette.Pink, "Show the app tour",
+                "Auto-logging, money in, tags and search, families",
+                trailing = { Chevron() }, onClick = { vm.replayTour() },
             )
         }
 
