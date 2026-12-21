@@ -16,6 +16,25 @@
 
 package app.project.expenseapp.ui
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import app.project.expenseapp.data.Receipts
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.produceState
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Receipt
+import androidx.compose.foundation.Image
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.net.Uri
 import androidx.compose.material.icons.rounded.Balance
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -268,7 +287,19 @@ fun TransactionCard(txn: TransactionEntity, payerName: String? = null, onClick: 
             IconTile(look.icon, look.color, size = 42.dp, circle = true)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (txn.receiptPath != null) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            Icons.Rounded.Receipt, contentDescription = "Has a receipt photo",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
                 Text(
                     if (pending) "Tap to choose a category" else subtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -874,6 +905,8 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
     var owedOn by rememberSaveable { mutableStateOf(false) }
     var owedBy by rememberSaveable { mutableStateOf("") }
     var owedAmount by rememberSaveable { mutableStateOf("") }
+    var receipt by rememberSaveable { mutableStateOf("") } // file name of the receipt photo, "" = none
+    val screenContext = LocalContext.current
     var owedError by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -907,6 +940,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             owedOn = txn.owedPaise > 0
             owedBy = txn.owedBy ?: ""
             owedAmount = if (txn.owedPaise > 0) Money.toPlainRupees(txn.owedPaise) else ""
+            receipt = txn.receiptPath ?: ""
             if (category.isEmpty()) {
                 vm.suggestCategory(txn)?.let {
                     category = Categories.resolve(it)
@@ -984,6 +1018,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             spread = if (yearly && type == TxnType.DEBIT) Spread.YEARLY else Spread.NONE,
             owedBy = owedName,
             owedPaise = owedPaise,
+            receiptPath = receipt.ifEmpty { null },
             status = status ?: if (category.isEmpty()) TxnStatus.PENDING_DETAILS else TxnStatus.COMPLETE,
         )
     }
@@ -991,7 +1026,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
     // Unsaved changes: going back asks before throwing them away.
     val snapshot = listOf(
         amount, type, method, category, tags, note, timestamp, repeat, paidBy,
-        isPrivate, refundOf, yearly, owedOn, owedBy, owedAmount,
+        isPrivate, refundOf, yearly, owedOn, owedBy, owedAmount, receipt,
     ).toString()
     var baseline by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(initialized) { if (initialized && baseline == null) baseline = snapshot }
@@ -1341,6 +1376,8 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            ReceiptSection(receipt, editable) { receipt = it }
+
 
             original?.let { o ->
                 if (editable && o.source == TxnSource.SMS) {
@@ -1399,7 +1436,11 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                         text = if (category.isEmpty()) "Save (category pending)" else "Save",
                         busy = busy,
                         onClick = {
-                            buildTxn(null)?.let { vm.save(it, repeat.takeIf { r -> r.isNotEmpty() && canRepeat }, onClose) }
+                            buildTxn(null)?.let { t ->
+                                // A replaced or removed photo is deleted once the change is saved.
+                                original?.receiptPath?.takeIf { it != t.receiptPath }?.let { Receipts.delete(screenContext, it) }
+                                vm.save(t, repeat.takeIf { r -> r.isNotEmpty() && canRepeat }, onClose)
+                            }
                         },
                     )
                 }
@@ -1457,6 +1498,106 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             },
             dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing") } },
         )
+    }
+}
+
+/** Optional receipt photo: take one or pick one; it stays in this phone's private storage. */
+@Composable
+private fun ReceiptSection(name: String, editable: Boolean, onChange: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var working by remember { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf(false) }
+    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    val store: (Uri) -> Unit = { uri ->
+        working = true
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) { Receipts.save(context, uri) }
+            working = false
+            if (saved != null) onChange(saved)
+        }
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(store) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) cameraUri?.let(store) }
+    val thumb by produceState<ImageBitmap?>(null, name) {
+        value = withContext(Dispatchers.IO) { Receipts.thumbnail(context, name)?.asImageBitmap() }
+    }
+    if (name.isEmpty() && !editable) return
+
+    SoftCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            val t = thumb
+            if (t != null) {
+                Image(
+                    t,
+                    contentDescription = "Receipt photo, tap to open",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(64.dp).clip(MaterialTheme.shapes.medium).clickable { viewing = true },
+                )
+            } else {
+                IconTile(Icons.Rounded.Receipt, Palette.Teal, size = 44.dp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Receipt", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    when {
+                        working -> "Saving photo…"
+                        name.isEmpty() -> "Optional. Kept on this phone only."
+                        else -> "Kept on this phone only"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (editable) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 6.dp, end = 6.dp, bottom = 6.dp)) {
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            val target = Receipts.cameraTarget(context)
+                            cameraUri = target
+                            camera.launch(target)
+                        }
+                    },
+                    enabled = !working,
+                ) {
+                    Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Take photo")
+                }
+                TextButton(
+                    onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    enabled = !working,
+                ) {
+                    Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Choose photo")
+                }
+                if (name.isNotEmpty()) {
+                    TextButton(onClick = { onChange("") }, enabled = !working) {
+                        Text("Remove", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+    }
+
+    if (viewing) {
+        val full by produceState<ImageBitmap?>(null, name) {
+            value = withContext(Dispatchers.IO) { Receipts.thumbnail(context, name, side = 2000)?.asImageBitmap() }
+        }
+        Dialog(onDismissRequest = { viewing = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black).clickable { viewing = false },
+                contentAlignment = Alignment.Center,
+            ) {
+                (full ?: thumb)?.let {
+                    Image(it, contentDescription = "Receipt photo", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
     }
 }
 
