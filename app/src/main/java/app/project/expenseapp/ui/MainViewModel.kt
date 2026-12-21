@@ -16,6 +16,7 @@
 
 package app.project.expenseapp.ui
 
+import kotlinx.coroutines.flow.first
 import android.app.Application
 import android.content.Context
 import android.net.Uri
@@ -436,6 +437,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Saves the entry. If [repeat] is a [Frequency], also creates a recurring bill (expense) or
      * expected income (income) whose next date is one period after this entry.
      */
+    /**
+     * After a payment gets a category, offer to give the same category to the other payments to
+     * the same person or shop that are still waiting for one.
+     */
+    private suspend fun offerSameCategory(txn: TransactionEntity, uid: String) {
+        val who = txn.counterparty?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        if (txn.category.isBlank() || txn.status != TxnStatus.COMPLETE) return
+        val same = repo.observePending(uid).first().filter {
+            it.id != txn.id && it.type == txn.type && it.counterparty?.trim().equals(who, ignoreCase = true)
+        }
+        if (same.isEmpty()) return
+        val n = same.size
+        _message.value = UiMessage("Also file $n other payment${if (n == 1) "" else "s"} to $who as ${txn.category}?", "Apply") {
+            viewModelScope.launch {
+                same.forEach { repo.save(it.copy(category = txn.category, status = TxnStatus.COMPLETE), uid, myName()) }
+                say("$n more payment${if (n == 1) "" else "s"} filed as ${txn.category}")
+            }
+        }
+    }
+
     fun save(txn: TransactionEntity, repeat: String? = null, onDone: () -> Unit) {
         val uid = uid() ?: return
         guarded {
@@ -457,6 +478,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ),
                 )
                 say(if (txn.type == TxnType.DEBIT) "Saved. Next payment added under Bills." else "Saved. Next one added under Expected income.")
+            } else {
+                offerSameCategory(txn, uid)
             }
             onDone()
         }
