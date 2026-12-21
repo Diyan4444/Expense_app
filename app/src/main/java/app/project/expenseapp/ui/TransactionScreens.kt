@@ -16,6 +16,7 @@
 
 package app.project.expenseapp.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
@@ -964,6 +965,18 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
         )
     }
 
+    // Unsaved changes: going back asks before throwing them away.
+    val snapshot = listOf(
+        amount, type, method, category, tags, note, timestamp, repeat, paidBy,
+        isPrivate, refundOf, yearly, owedOn, owedBy, owedAmount,
+    ).toString()
+    var baseline by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(initialized) { if (initialized && baseline == null) baseline = snapshot }
+    val dirty = editable && baseline != null && baseline != snapshot
+    var confirmDiscard by remember { mutableStateOf(false) }
+    val close: () -> Unit = { if (dirty) confirmDiscard = true else onClose() }
+    BackHandler(enabled = dirty) { confirmDiscard = true }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -978,7 +991,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                 !editable -> "Entry details"
                 else -> "Payment details"
             },
-            onBack = onClose,
+            onBack = close,
         )
         if (id != 0L && original == null) {
             Text("Loading…", modifier = Modifier.padding(24.dp))
@@ -1388,6 +1401,21 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Discard changes?") },
+            text = { Text("What you changed on this screen hasn't been saved.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDiscard = false
+                    onClose()
+                }) { Text("Discard", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing") } },
         )
     }
 }
