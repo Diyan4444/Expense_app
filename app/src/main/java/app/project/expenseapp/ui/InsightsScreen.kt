@@ -16,6 +16,8 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import app.project.expenseapp.ui.theme.readable
@@ -408,6 +410,12 @@ fun InsightsScreen(vm: MainViewModel, onReport: () -> Unit) {
         }
 
         // Trend
+        val dayTxns = list.filter { it.timestamp >= range.first && it.timestamp < range.second }
+        if (dayTxns.isNotEmpty()) {
+            item { SectionLabel("Day by day") }
+            item { SpendCalendar(range.first, dayTxns, Modifier.padding(horizontal = 16.dp)) }
+        }
+
         item { SectionLabel("Spending, last 6 months") }
         item {
             SoftCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -753,6 +761,105 @@ private fun IncomeSpendBars(months: List<MonthTotals>, incomeColor: Color, spend
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
                 )
+            }
+        }
+    }
+}
+
+/**
+ * The month as a calendar: each day tinted by how much was spent (darker = more). Tap a day to see
+ * its total. Uses the phone's first day of the week.
+ */
+@Composable
+private fun SpendCalendar(monthStart: Long, txns: List<TransactionEntity>, modifier: Modifier = Modifier) {
+    val cal = remember(monthStart) { Calendar.getInstance().apply { timeInMillis = monthStart } }
+    val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val firstDow = cal.firstDayOfWeek
+    val lead = (cal.get(Calendar.DAY_OF_WEEK) - firstDow + 7) % 7
+    val perDay = remember(txns) {
+        txns.groupBy { Calendar.getInstance().apply { timeInMillis = it.timestamp }.get(Calendar.DAY_OF_MONTH) }
+            .mapValues { (_, l) -> Totals.spent(l) to l.count { it.type == TxnType.DEBIT } }
+    }
+    val max = (perDay.values.maxOfOrNull { it.first } ?: 0L).coerceAtLeast(1L)
+    var picked by remember(monthStart) { mutableStateOf<Int?>(null) }
+    val haptics = LocalHapticFeedback.current
+    val weekdayNames = remember(firstDow) {
+        val fmt = SimpleDateFormat("EEEEE", Locale.getDefault())
+        val c = Calendar.getInstance()
+        (0 until 7).map { i ->
+            c.set(Calendar.DAY_OF_WEEK, ((firstDow - 1 + i) % 7) + 1)
+            fmt.format(c.time)
+        }
+    }
+    val heat = Palette.Tangerine
+    val ink = MaterialTheme.colorScheme.onSurface
+
+    SoftCard(modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            val p = picked
+            val label = if (p == null) {
+                "Tap a day to see what was spent"
+            } else {
+                val (paise, count) = perDay[p] ?: (0L to 0)
+                val date = Calendar.getInstance().apply { timeInMillis = monthStart; set(Calendar.DAY_OF_MONTH, p) }.time
+                SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(date) + ": " +
+                    if (count == 0) "nothing spent" else masked(Money.format(paise)) + " · $count payment" + if (count == 1) "" else "s"
+            }
+            Text(
+                label,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (p == null) MaterialTheme.colorScheme.onSurfaceVariant else ink,
+                modifier = Modifier.padding(bottom = 10.dp),
+            )
+            Row(Modifier.fillMaxWidth()) {
+                weekdayNames.forEach {
+                    Text(
+                        it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            val cells = lead + daysInMonth
+            val rows = (cells + 6) / 7
+            for (r in 0 until rows) {
+                Row(Modifier.fillMaxWidth()) {
+                    for (c in 0 until 7) {
+                        val day = r * 7 + c - lead + 1
+                        Box(Modifier.weight(1f).aspectRatio(1f).padding(2.dp), contentAlignment = Alignment.Center) {
+                            if (day in 1..daysInMonth) {
+                                val paise = perDay[day]?.first ?: 0L
+                                val strength = if (paise <= 0L) 0f else 0.18f + 0.72f * (paise.toFloat() / max)
+                                val selected = picked == day
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .clip(MaterialTheme.shapes.small)
+                                        .background(
+                                            if (paise > 0L) heat.copy(alpha = strength)
+                                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        )
+                                        .then(
+                                            if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, MaterialTheme.shapes.small)
+                                            else Modifier,
+                                        )
+                                        .selectable(selected = selected) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            picked = if (selected) null else day
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        "$day",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (strength > 0.6f) Color(0xFF1E0E02) else ink,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
