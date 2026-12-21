@@ -16,6 +16,9 @@
 
 package app.project.expenseapp.ui.theme
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
@@ -97,14 +100,15 @@ private val DarkColors = darkColorScheme(
 )
 
 private val LightColors = lightColorScheme(
-    primary = Palette.TangerineDeep,
+    // Burnt orange: the bright tangerine is only 2.4:1 on paper, too faint for links and white text.
+    primary = Color(0xFFA8400A),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFFFE3D2),
     onPrimaryContainer = Color(0xFF3A1A06),
-    secondary = Palette.MintDeep,
+    secondary = Color(0xFF07694B),
     onSecondary = Color.White,
     tertiary = Color(0xFFB7791F),
-    error = Palette.CoralDeep,
+    error = Color(0xFFC62828),
     errorContainer = Color(0xFFFFE1DE),
     onErrorContainer = Color(0xFF410002),
     background = Palette.Paper,
@@ -123,6 +127,40 @@ private val LightColors = lightColorScheme(
 
 /** Money colours that read well on both themes. */
 data class MoneyColors(val debit: Color, val credit: Color)
+
+/** WCAG contrast ratio between two colours (1 to 21). */
+fun contrastRatio(a: Color, b: Color): Float {
+    val la = a.luminance()
+    val lb = b.luminance()
+    return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
+}
+
+/**
+ * [fg], darkened on a light background (or lightened on a dark one) just enough to reach
+ * [target] contrast against [bg]. Keeps the hue, so accents still look like themselves.
+ */
+fun readableOn(fg: Color, bg: Color, target: Float = 4.8f): Color {
+    if (contrastRatio(fg, bg) >= target) return fg
+    val toward = if (bg.luminance() > 0.5f) Color.Black else Color.White
+    var t = 0f
+    var c = fg
+    while (t < 1f && contrastRatio(c, bg) < target) {
+        t += 0.03f
+        c = lerp(fg, toward, t.coerceAtMost(1f))
+    }
+    return c
+}
+
+/** This accent colour, adjusted so text drawn in it is readable on the app background. */
+@Composable
+fun Color.readable(): Color {
+    val bg = MaterialTheme.colorScheme.background
+    val fg = this
+    return remember(fg, bg) { readableOn(fg, bg) }
+}
+
+/** Badge colour that keeps white numbers readable (5.6:1) in both themes. */
+val BadgeRed = Color(0xFFC62828)
 
 val LocalMoneyColors = staticCompositionLocalOf { MoneyColors(Palette.Coral, Palette.Mint) }
 val LocalIsDark = staticCompositionLocalOf { true }
@@ -191,7 +229,8 @@ const val MAX_FONT_SCALE = 2.0f
  * [fullScreen] = false for floating windows (quick add) that must not paint the whole screen. */
 @Composable
 fun ExpenseTheme(dark: Boolean = isAppInDarkTheme(), fullScreen: Boolean = true, content: @Composable () -> Unit) {
-    val money = if (dark) MoneyColors(Palette.Coral, Palette.Mint) else MoneyColors(Palette.CoralDeep, Palette.MintDeep)
+    // Light theme: deeper red and green so amounts read at 4.5:1 or better, even on tinted cards.
+    val money = if (dark) MoneyColors(Palette.Coral, Palette.Mint) else MoneyColors(Color(0xFFB3261E), Color(0xFF07694B))
     val colors = if (dark) DarkColors else LightColors
     // Phones differ in width (Samsung S25 ~384dp, Redmi Note ~393dp, Pixel ~411dp) and in their
     // "display size" and font size settings. Scale the whole interface to the screen's width so

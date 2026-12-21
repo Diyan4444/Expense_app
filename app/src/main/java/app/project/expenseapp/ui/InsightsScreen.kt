@@ -16,6 +16,7 @@
 
 package app.project.expenseapp.ui
 
+import app.project.expenseapp.ui.theme.readable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -575,7 +576,7 @@ private fun TrendChart(points: List<Pair<String, Long>>, modifier: Modifier) {
             Text(
                 "$label · ${Money.format(value)}",
                 style = MaterialTheme.typography.titleSmall,
-                color = Palette.Tangerine,
+                color = Palette.Tangerine.readable(),
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.height(8.dp))

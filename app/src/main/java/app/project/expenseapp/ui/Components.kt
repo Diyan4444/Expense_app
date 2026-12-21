@@ -16,6 +16,7 @@
 
 package app.project.expenseapp.ui
 
+import app.project.expenseapp.ui.theme.BadgeRed
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -404,7 +405,7 @@ private fun BarItem(tab: BottomTab, icon: ImageVector, current: String?, badge: 
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (badge > 0) {
-            BadgedBox(badge = { Badge(containerColor = Palette.Coral) { Text(if (badge > 99) "99+" else "$badge") } }) {
+            BadgedBox(badge = { Badge(containerColor = BadgeRed, contentColor = Color.White) { Text(if (badge > 99) "99+" else "$badge") } }) {
                 Icon(icon, contentDescription = tab.label, tint = color)
             }
         } else {

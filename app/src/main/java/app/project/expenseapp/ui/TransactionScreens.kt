@@ -16,6 +16,7 @@
 
 package app.project.expenseapp.ui
 
+import app.project.expenseapp.ui.theme.readable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -249,7 +250,7 @@ fun TransactionCard(txn: TransactionEntity, payerName: String? = null, onClick: 
                 Text(
                     if (pending) "Tap to choose a category" else subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (pending) Palette.Amber else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (pending) Palette.Amber.readable() else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -729,7 +730,7 @@ fun Banner(icon: ImageVector, tint: Color, title: String, text: String, action: 
             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(8.dp))
-        Text(action, color = tint, fontWeight = FontWeight.Bold)
+        Text(action, color = tint.readable(), fontWeight = FontWeight.Bold)
     }
 }
 

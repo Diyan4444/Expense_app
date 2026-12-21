@@ -16,6 +16,7 @@
 
 package app.project.expenseapp.ui
 
+import app.project.expenseapp.ui.theme.readable
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -512,7 +513,7 @@ private fun RoleChip(role: String) {
         else -> Palette.Sand
     }
     Box(Modifier.clip(CircleShape).background(color.copy(alpha = 0.18f)).padding(horizontal = 10.dp, vertical = 3.dp)) {
-        Text(Role.label(role), color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Text(Role.label(role), color = color.readable(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
     }
 }
 

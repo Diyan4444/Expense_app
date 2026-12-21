@@ -16,6 +16,7 @@
 
 package app.project.expenseapp.ui
 
+import app.project.expenseapp.ui.theme.readable
 import app.project.expenseapp.R
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.rounded.Info
@@ -525,7 +526,7 @@ private fun StatusPill(on: Boolean) {
     val color = if (on) Palette.Mint else Palette.Coral
     Text(
         if (on) "On" else "Off",
-        color = color,
+        color = color.readable(),
         fontWeight = FontWeight.Bold,
         style = MaterialTheme.typography.labelMedium,
         modifier = Modifier.clip(CircleShape).background(color.copy(alpha = 0.15f)).padding(horizontal = 12.dp, vertical = 6.dp),

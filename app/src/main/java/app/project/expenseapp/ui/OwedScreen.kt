@@ -95,7 +95,7 @@ fun OwedScreen(vm: MainViewModel, onOpen: (Long) -> Unit, onBack: () -> Unit) {
                             Avatar(name, size = 36.dp)
                             Spacer(Modifier.width(12.dp))
                             Text(name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            Text(Money.format(paise), style = MaterialTheme.typography.titleSmall, color = Palette.Mint)
+                            Text(Money.format(paise), style = MaterialTheme.typography.titleSmall, color = app.project.expenseapp.ui.theme.LocalMoneyColors.current.credit)
                         }
                     }
                 }
