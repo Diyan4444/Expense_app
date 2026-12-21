@@ -65,17 +65,14 @@ import androidx.navigation.navArgument
 import app.project.expenseapp.ui.theme.Palette
 import kotlinx.coroutines.flow.StateFlow
 
-/** Signed out -> sign-in; password account not verified -> verify email; otherwise the app. */
+/** Signed out -> sign-in (Google); otherwise the app (after the first-run tour). */
 @Composable
 fun AppRoot(vm: MainViewModel, openRoute: StateFlow<String?>, onOpenHandled: () -> Unit) {
     val user by vm.user.collectAsStateWithLifecycle()
-    val verifiedTick by vm.verifiedTick.collectAsStateWithLifecycle()
-    val needsVerification = remember(user, verifiedTick) { user != null && vm.needsEmailVerificationNow() }
 
     val current = user
     when {
         current == null -> AuthScreen(vm)
-        needsVerification -> VerifyEmailScreen(vm, current.email ?: "your email")
         else -> {
             val tour by vm.showTour.collectAsStateWithLifecycle()
             if (tour) OnboardingTour(onDone = vm::finishTour) else MainShell(vm, openRoute, onOpenHandled)

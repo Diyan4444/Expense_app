@@ -70,13 +70,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MarkEmailUnread
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -361,37 +359,6 @@ private fun Message(text: String, isError: Boolean) {
             .background(color.copy(alpha = 0.12f))
             .padding(12.dp),
     )
-}
-
-@Composable
-fun VerifyEmailScreen(vm: MainViewModel, email: String) {
-    val ui by vm.authUi.collectAsStateWithLifecycle()
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        GlowBackground()
-        Column(
-            Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            IconTile(Icons.Rounded.MarkEmailUnread, Palette.Tangerine, size = 72.dp)
-            Spacer(Modifier.height(24.dp))
-            Text("Check your inbox", style = MaterialTheme.typography.headlineMedium)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "We sent a verification link to $email. Open it, then come back and tap the button below.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(24.dp))
-            ui.error?.let { Message(it, isError = true) }
-            ui.info?.let { Message(it, isError = false) }
-            Spacer(Modifier.height(8.dp))
-            GradientButton("I've verified", onClick = { vm.checkVerified() }, busy = ui.busy)
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { vm.resendVerification() }, enabled = !ui.busy) { Text("Send link again") }
-                TextButton(onClick = { vm.signOut() }) { Text("Use another account") }
-            }
-        }
-    }
 }
 
 @Preview(name = "Sign in - dark", showBackground = true, widthDp = 384, heightDp = 832)

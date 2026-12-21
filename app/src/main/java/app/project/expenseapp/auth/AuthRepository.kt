@@ -28,12 +28,10 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseNetworkException
-import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
-import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.channels.awaitClose
@@ -45,9 +43,8 @@ import kotlinx.coroutines.tasks.await
 class AuthError(message: String) : Exception(message)
 
 /**
- * Email + password always works. Google sign-in works only when the fork's google-services.json
- * includes a web OAuth client (the Firebase console adds it when Google sign-in is enabled).
- * Firebase's default "one account per email address" setting keeps both methods on one account.
+ * Google sign-in only. It works when the fork's google-services.json includes a web OAuth client
+ * (the Firebase console adds it when Google sign-in is enabled; see README Step 4).
  */
 class AuthRepository(private val appContext: Context) {
 
@@ -61,10 +58,6 @@ class AuthRepository(private val appContext: Context) {
         awaitClose { auth.removeAuthStateListener(listener) }
     }
 
-    /** Password accounts must verify their email; Google accounts are already verified. */
-    fun needsEmailVerification(user: FirebaseUser): Boolean =
-        !user.isEmailVerified && user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID }
-
     /** Read at runtime so a fork without Google sign-in still compiles. */
     @SuppressLint("DiscouragedApi")
     fun googleWebClientId(): String? {
@@ -72,33 +65,10 @@ class AuthRepository(private val appContext: Context) {
         return if (resId != 0) appContext.getString(resId).takeIf { it.isNotBlank() } else null
     }
 
-    suspend fun signIn(email: String, password: String) = friendly {
-        auth.signInWithEmailAndPassword(email.trim(), password).await()
-    }
-
-    suspend fun signUp(email: String, password: String) = friendly {
-        val result = auth.createUserWithEmailAndPassword(email.trim(), password).await()
-        result.user?.sendEmailVerification()?.await()
-    }
-
-    suspend fun resendVerification() = friendly {
-        auth.currentUser?.sendEmailVerification()?.await()
-    }
-
-    /** Re-fetches the user so a just-clicked verification link is noticed. */
-    suspend fun refreshUser(): FirebaseUser? = friendly {
-        auth.currentUser?.reload()?.await()
-        auth.currentUser
-    }
-
-    suspend fun sendPasswordReset(email: String) = friendly {
-        auth.sendPasswordResetEmail(email.trim()).await()
-    }
-
     /** [activityContext] must be an Activity: the Google account picker is shown over it. */
     suspend fun signInWithGoogle(activityContext: Context) {
         val clientId = googleWebClientId()
-            ?: throw AuthError("Google sign-in isn't set up in this copy of the app. Use email and password.")
+            ?: throw AuthError("Google sign-in isn't set up in this copy of the app yet. Whoever built it needs to turn it on in Firebase.")
         val request = GetCredentialRequest.Builder()
             .addCredentialOption(GetSignInWithGoogleOption.Builder(clientId).build())
             .build()
@@ -142,17 +112,12 @@ class AuthRepository(private val appContext: Context) {
 
     private suspend fun <T> friendly(block: suspend () -> T): T = try {
         block()
-    } catch (e: FirebaseAuthWeakPasswordException) {
-        throw AuthError("Password is too weak. Use at least 6 characters.")
     } catch (e: FirebaseAuthUserCollisionException) {
-        throw AuthError(
-            "An account with this email already exists. Sign in the way you did first " +
-                "(Google or password); you can add the other method later.",
-        )
+        throw AuthError("This email is already linked to another sign-in method in this app's Firebase project.")
     } catch (e: FirebaseAuthInvalidUserException) {
-        throw AuthError("No account found for this email, or it was disabled.")
+        throw AuthError("This account was disabled.")
     } catch (e: FirebaseAuthInvalidCredentialsException) {
-        throw AuthError("Email or password is wrong.")
+        throw AuthError("Google sign-in was rejected. Try again.")
     } catch (e: FirebaseNetworkException) {
         throw AuthError("No internet connection.")
     }

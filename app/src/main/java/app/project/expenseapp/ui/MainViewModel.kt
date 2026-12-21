@@ -78,10 +78,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val user: StateFlow<FirebaseUser?> =
         auth.userChanges().stateIn(viewModelScope, SharingStarted.Eagerly, auth.currentUser)
 
-    /** Bumped after reload() so the "verify your email" screen re-checks. */
-    private val _verifiedTick = MutableStateFlow(0)
-    val verifiedTick: StateFlow<Int> = _verifiedTick.asStateFlow()
-
     private val _authUi = MutableStateFlow(AuthUiState())
     val authUi: StateFlow<AuthUiState> = _authUi.asStateFlow()
 
@@ -291,41 +287,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    val googleAvailable: Boolean get() = auth.googleWebClientId() != null
-
-    /** Reads the freshest user object, since reload() may not trigger the auth-state listener. */
-    fun needsEmailVerificationNow(): Boolean = auth.currentUser?.let { auth.needsEmailVerification(it) } ?: false
-
     private fun uid(): String? = user.value?.uid
     private fun myName(): String = user.value?.let { familyRepo.displayNameOf(it) } ?: "Me"
 
     // ---------- Auth ----------
 
-    fun signIn(email: String, password: String) = runAuth { auth.signIn(email, password) }
-
-    fun signUp(email: String, password: String) = runAuth(
-        info = "Account created. We sent a verification link to $email.",
-    ) { auth.signUp(email, password) }
-
     fun signInWithGoogle(activityContext: Context) = runAuth { auth.signInWithGoogle(activityContext) }
-
-    fun sendPasswordReset(email: String) {
-        if (email.isBlank()) {
-            _authUi.value = AuthUiState(error = "Type your email first, then tap Forgot password.")
-            return
-        }
-        runAuth(info = "Password reset link sent to $email.") { auth.sendPasswordReset(email) }
-    }
-
-    fun resendVerification() = runAuth(info = "Verification email sent again.") { auth.resendVerification() }
-
-    fun checkVerified() = runAuth {
-        val refreshed = auth.refreshUser()
-        _verifiedTick.value++
-        if (refreshed != null && auth.needsEmailVerification(refreshed)) {
-            throw AuthError("Not verified yet. Open the link in the email, then try again.")
-        }
-    }
 
     fun signOut() {
         viewModelScope.launch {
@@ -333,10 +300,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             FamilyPrefs.set(getApplication<Application>(), null)
             auth.signOut()
         }
-    }
-
-    fun clearAuthMessage() {
-        _authUi.value = _authUi.value.copy(error = null, info = null)
     }
 
     private fun runAuth(info: String? = null, block: suspend () -> Unit) {
