@@ -45,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.navigation.NavBackStackEntry
 
 /**
@@ -162,7 +163,9 @@ fun Modifier.pressScale(source: MutableInteractionSource, pressed: Float = 0.96f
 /** Rises and fades in once, a little after [index] earlier items, for lists and cards on first show. */
 @Composable
 fun Modifier.appearOnce(index: Int = 0): Modifier {
-    val progress = remember { Animatable(0f) }
+    // Android Studio previews are still pictures: show the finished state there.
+    val preview = LocalInspectionMode.current
+    val progress = remember { Animatable(if (preview) 1f else 0f) }
     LaunchedEffect(Unit) {
         progress.animateTo(1f, tween(Motion.MEDIUM, delayMillis = (index * 45).coerceAtMost(360), easing = Motion.EmphasizedDecelerate))
     }
