@@ -16,6 +16,7 @@
 
 package app.project.expenseapp.ui
 
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.first
 import android.app.Application
 import android.content.Context
@@ -69,6 +70,15 @@ enum class Scope { MINE, FAMILY }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(app: Application) : AndroidViewModel(app) {
+
+    /**
+     * Any action that fails unexpectedly (database, network, a full disk) shows a message instead
+     * of crashing the app. Specific errors are still caught and explained where they happen.
+     */
+    private val onError = CoroutineExceptionHandler { _, e ->
+        android.util.Log.e("MainViewModel", "Action failed", e)
+        _message.value = UiMessage("Something went wrong: ${e.message ?: e.javaClass.simpleName}. Please try again.")
+    }
 
     private val auth = AuthRepository(app)
     private val repo = TransactionRepository(app)
@@ -179,7 +189,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val uid = uid() ?: return
         val ids = unsynced.value
         if (ids.isEmpty()) return
-        viewModelScope.launch {
+        viewModelScope.launch(onError) {
             repo.repush(uid, ids)
             say("Trying again…")
         }
@@ -192,7 +202,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val update: StateFlow<UpdateCheck.Update?> = _update.asStateFlow()
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(onError) {
             val current = runCatching {
                 app.packageManager.getPackageInfo(app.packageName, 0).versionName
             }.getOrNull() ?: return@launch
@@ -249,7 +259,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(onError) {
             user.collect { u ->
                 if (u != null) {
                     repo.claimLocalEntries(u.uid)
@@ -259,7 +269,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         // Keep the saved family, and the sync, in step with the live family state.
-        viewModelScope.launch {
+        viewModelScope.launch(onError) {
             var lastFamily: FamilyPrefs.Current? = FamilyPrefs.current(getApplication<Application>())
             family.collect { f ->
                 val app = getApplication<Application>()
@@ -295,7 +305,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun signInWithGoogle(activityContext: Context) = runAuth { auth.signInWithGoogle(activityContext) }
 
     fun signOut() {
-        viewModelScope.launch {
+        viewModelScope.launch(onError) {
             FamilySync.stop()
             FamilyPrefs.set(getApplication<Application>(), null)
             auth.signOut()
@@ -305,7 +315,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun runAuth(info: String? = null, block: suspend () -> Unit) {
         if (_authUi.value.busy) return
         _authUi.value = AuthUiState(busy = true)
-        viewModelScope.launch {
+        viewModelScope.launch(onError) {
             _authUi.value = try {
                 block()
                 AuthUiState(info = info)
@@ -426,7 +436,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (same.isEmpty()) return
         val n = same.size
         _message.value = UiMessage("Also file $n other payment${if (n == 1) "" else "s"} to $who as ${txn.category}?", "Apply") {
-            viewModelScope.launch {
+            viewModelScope.launch(onError) {
                 same.forEach { repo.save(it.copy(category = txn.category, status = TxnStatus.COMPLETE), uid, myName()) }
                 say("$n more payment${if (n == 1) "" else "s"} filed as ${txn.category}")
             }
@@ -468,7 +478,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             repo.save(ignored, uid, myName())
             onDone()
             _message.value = UiMessage("Marked as not an expense. It is not counted anywhere.", "Undo") {
-                viewModelScope.launch { repo.save(before, uid, myName()) }
+                viewModelScope.launch(onError) { repo.save(before, uid, myName()) }
             }
         }
     }
@@ -485,7 +495,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun restore(id: Long) {
         val uid = uid() ?: return
-        viewModelScope.launch {
+        viewModelScope.launch(onError) {
             repo.restore(id, uid, myName())
             say("Entry restored")
         }
@@ -495,7 +505,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setBudget(category: String, limitPaise: Long) {
         val uid = uid() ?: return
-        viewModelScope.launch {
+        viewModelScope.launch(onError) {
             repo.setBudget(repo.planningOwner(uid), category, limitPaise)
             say("Budget saved")
         }
@@ -503,10 +513,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Deletes at once, with Undo in the snackbar (puts the same budget back). */
     fun deleteBudget(budget: BudgetEntity) {
-        viewModelScope.launch {
+        viewModelScope.launch(onError) {
             repo.deleteBudget(budget)
             _message.value = UiMessage("Budget deleted", "Undo") {
-                viewModelScope.launch { repo.setBudget(budget.userId, budget.category, budget.limitPaise) }
+                viewModelScope.launch(onError) { repo.setBudget(budget.userId, budget.category, budget.limitPaise) }
             }
         }
     }
@@ -515,7 +525,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveCommitment(c: CommitmentEntity) {
         val uid = uid() ?: return
-        viewModelScope.launch {
+        viewModelScope.launch(onError) {
             repo.saveCommitment(if (c.id == 0L) c.copy(userId = repo.planningOwner(uid)) else c)
             say("Saved")
         }
@@ -523,10 +533,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Deletes at once, with Undo in the snackbar (saves the same bill or income again). */
     fun deleteCommitment(c: CommitmentEntity) {
-        viewModelScope.launch {
+        viewModelScope.launch(onError) {
             repo.deleteCommitment(c)
             _message.value = UiMessage("${c.title} deleted", "Undo") {
-                viewModelScope.launch { repo.saveCommitment(c.copy(id = 0L)) }
+                viewModelScope.launch(onError) { repo.saveCommitment(c.copy(id = 0L)) }
             }
         }
     }
@@ -578,7 +588,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val u = user.value ?: return
         val f = activeFamily ?: return
         if (f.inviteCode != null || !FamilyPermissions.canInvite(f.me.role, 0)) return
-        viewModelScope.launch {
+        viewModelScope.launch(onError) {
             try {
                 familyRepo.ensureInviteCode(u, f)
             } catch (e: Exception) {
@@ -637,7 +647,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun runBackup(block: suspend (String) -> String) {
         val uid = uid() ?: return
-        viewModelScope.launch {
+        viewModelScope.launch(onError) {
             val text = try {
                 withContext(Dispatchers.IO) { block(uid) }
             } catch (e: Exception) {
@@ -651,7 +661,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun guarded(block: suspend () -> Unit) {
         if (_busy.value) return
         _busy.value = true
-        viewModelScope.launch {
+        viewModelScope.launch(onError) {
             try {
                 block()
             } finally {
