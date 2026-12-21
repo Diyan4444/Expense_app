@@ -114,7 +114,7 @@ import java.util.Locale
 private data class CategorySlice(val name: String, val paise: Long, val look: CategoryLook)
 
 /** Month [offset] months before the current one: (start, end) in millis. */
-private fun monthRange(offset: Int): Pair<Long, Long> {
+internal fun monthRange(offset: Int): Pair<Long, Long> {
     val cal = Calendar.getInstance().apply {
         timeInMillis = startOfMonth(System.currentTimeMillis())
         add(Calendar.MONTH, -offset)

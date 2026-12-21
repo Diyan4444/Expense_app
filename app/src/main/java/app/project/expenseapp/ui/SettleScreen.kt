@@ -60,7 +60,6 @@ import app.project.expenseapp.ui.theme.LocalMoneyColors
 import app.project.expenseapp.ui.theme.Palette
 import app.project.expenseapp.util.Money
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -78,16 +77,7 @@ fun SettleScreen(vm: MainViewModel, onBack: () -> Unit) {
     var monthOffset by rememberSaveable { mutableIntStateOf(0) }
     val fam = family as? FamilyState.Active
 
-    val (start, end) = remember(monthOffset) {
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.DAY_OF_MONTH, 1)
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-            add(Calendar.MONTH, -monthOffset)
-        }
-        val s = cal.timeInMillis
-        cal.add(Calendar.MONTH, 1)
-        s to cal.timeInMillis
-    }
+    val (start, end) = remember(monthOffset) { monthRange(monthOffset) }
     val members = fam?.activeMembers?.map { it.uid }.orEmpty()
     val result = remember(all, members, start) {
         val shared = all.filter { it.timestamp in start until end && it.visibility != Visibility.PRIVATE }
