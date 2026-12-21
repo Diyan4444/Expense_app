@@ -16,6 +16,13 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberInfiniteTransition
+import kotlinx.coroutines.delay
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -973,6 +980,14 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
     var baseline by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(initialized) { if (initialized && baseline == null) baseline = snapshot }
     val dirty = editable && baseline != null && baseline != snapshot
+    // A new entry starts with the keyboard open on the amount.
+    val amountFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (id == 0L) {
+            delay(400) // after the screen's enter animation
+            runCatching { amountFocus.requestFocus() }
+        }
+    }
     var confirmDiscard by remember { mutableStateOf(false) }
     val close: () -> Unit = { if (dirty) confirmDiscard = true else onClose() }
     BackHandler(enabled = dirty) { confirmDiscard = true }
@@ -982,9 +997,10 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             .fillMaxSize()
             .sharedTransaction(id)
             .background(MaterialTheme.colorScheme.background)
-            .imePadding()
-            .verticalScroll(rememberScrollState()),
+            .imePadding(),
     ) {
+      // Everything scrolls except the Save bar at the bottom.
+      Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         ScreenTitle(
             when {
                 id == 0L -> "New entry"
@@ -994,7 +1010,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             onBack = close,
         )
         if (id != 0L && original == null) {
-            Text("Loading…", modifier = Modifier.padding(24.dp))
+            LoadingSkeleton()
             return@Column
         }
 
@@ -1081,6 +1097,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                         },
                         modifier = Modifier
                             .weight(1f)
+                            .focusRequester(amountFocus)
                             .semantics { contentDescription = "Amount in rupees" },
                     )
                 }
@@ -1308,15 +1325,6 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            if (editable) {
-                GradientButton(
-                    text = if (category.isEmpty()) "Save (category pending)" else "Save",
-                    busy = busy,
-                    onClick = {
-                        buildTxn(null)?.let { vm.save(it, repeat.takeIf { r -> r.isNotEmpty() && canRepeat }, onClose) }
-                    },
-                )
-            }
 
             original?.let { o ->
                 if (editable && o.source == TxnSource.SMS) {
@@ -1364,6 +1372,22 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(32.dp))
+        }
+      }
+
+        // Save stays in reach however long the form gets (and sits above the keyboard).
+        if (editable && !(id != 0L && original == null)) {
+            Surface(color = MaterialTheme.colorScheme.background, shadowElevation = 10.dp) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                    GradientButton(
+                        text = if (category.isEmpty()) "Save (category pending)" else "Save",
+                        busy = busy,
+                        onClick = {
+                            buildTxn(null)?.let { vm.save(it, repeat.takeIf { r -> r.isNotEmpty() && canRepeat }, onClose) }
+                        },
+                    )
+                }
+            }
         }
     }
 
@@ -1417,6 +1441,34 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             },
             dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing") } },
         )
+    }
+}
+
+/** Grey placeholder blocks, gently pulsing, while an entry loads. */
+@Composable
+private fun LoadingSkeleton() {
+    val pulse = rememberInfiniteTransition(label = "skeleton")
+    val alpha by pulse.animateFloat(
+        0.45f, 0.9f,
+        infiniteRepeatable(tween(700), RepeatMode.Reverse),
+        label = "skeletonAlpha",
+    )
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .semantics { contentDescription = "Loading entry" },
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        listOf(48.dp, 72.dp, 120.dp, 56.dp).forEach { h ->
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(h)
+                    .clip(MaterialTheme.shapes.large)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha)),
+            )
+        }
     }
 }
 
