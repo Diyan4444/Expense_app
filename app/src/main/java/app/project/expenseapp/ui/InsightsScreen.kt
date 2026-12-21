@@ -16,6 +16,8 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import app.project.expenseapp.ui.theme.readable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -481,9 +483,15 @@ private fun Donut(
     val currentSlices by rememberUpdatedState(slices)
     val currentSelected by rememberUpdatedState(selected)
     val currentOnSelect by rememberUpdatedState(onSelect)
+    // What TalkBack reads instead of the drawing.
+    val summary = remember(slices) {
+        val total = slices.sumOf { it.paise }
+        if (total <= 0L) "No spending in this month"
+        else "Spending by category: " + slices.take(8).joinToString(", ") { "${it.name} ${it.paise * 100 / total} percent" }
+    }
 
     Box(
-        modifier.pointerInput(Unit) {
+        modifier.semantics { contentDescription = summary }.pointerInput(Unit) {
             detectTapGestures { tap ->
                 val minDim = minOf(size.width, size.height).toFloat()
                 val base = minDim * RING
@@ -585,6 +593,9 @@ private fun TrendChart(points: List<Pair<String, Long>>, modifier: Modifier) {
             Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .semantics {
+                    contentDescription = "Spending trend: " + points.joinToString(", ") { "${it.first} ${Money.format(it.second)}" }
+                }
                 .pointerInput(points) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -688,6 +699,11 @@ private fun IncomeSpendBars(months: List<MonthTotals>, incomeColor: Color, spend
             Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .semantics {
+                    contentDescription = "Income and spending by month: " + months.joinToString(", ") {
+                        "${it.label}: spent ${Money.format(it.spent)}, income ${Money.format(it.income)}"
+                    }
+                }
                 .pointerInput(months) {
                     detectTapGestures { tap ->
                         if (months.isEmpty()) return@detectTapGestures
