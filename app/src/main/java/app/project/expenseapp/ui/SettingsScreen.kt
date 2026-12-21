@@ -16,6 +16,12 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Explore
 import app.project.expenseapp.ui.theme.readable
@@ -173,7 +179,9 @@ fun SettingsScreen(vm: MainViewModel, onBudgets: () -> Unit, onFamily: () -> Uni
     }
 
     val name = user?.displayName?.takeIf { it.isNotBlank() } ?: user?.email?.substringBefore('@') ?: "You"
+    val busy by vm.busy.collectAsStateWithLifecycle()
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier
             .fillMaxSize()
@@ -415,6 +423,19 @@ fun SettingsScreen(vm: MainViewModel, onBudgets: () -> Unit, onFamily: () -> Uni
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
         )
+    }
+        // Backup, restore and export run in the background: a moving bar shows it's working.
+        AnimatedVisibility(
+            visible = busy,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            LinearProgressIndicator(
+                Modifier.fillMaxWidth().semantics { contentDescription = "Working" },
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 
     if (showAbout) {

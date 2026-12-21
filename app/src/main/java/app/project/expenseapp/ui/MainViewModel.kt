@@ -647,11 +647,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun runBackup(block: suspend (String) -> String) {
         val uid = uid() ?: return
+        if (_busy.value) return // one backup, restore or export at a time
+        _busy.value = true
         viewModelScope.launch(onError) {
             val text = try {
                 withContext(Dispatchers.IO) { block(uid) }
             } catch (e: Exception) {
                 e.message ?: "Something went wrong."
+            } finally {
+                _busy.value = false
             }
             say(text)
         }
