@@ -16,6 +16,7 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.foundation.layout.wrapContentHeight
 import app.project.expenseapp.ui.theme.readable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -414,7 +415,12 @@ fun HomeScreen(
                         },
                         color = ink,
                         style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.clickable(onClick = onBudgets),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onBudgets)
+                            .heightIn(min = 48.dp)
+                            .wrapContentHeight()
+                            .padding(end = 8.dp),
                     )
                 }
                 Spacer(Modifier.height(16.dp))

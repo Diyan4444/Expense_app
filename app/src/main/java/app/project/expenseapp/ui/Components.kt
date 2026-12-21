@@ -16,6 +16,7 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.foundation.layout.wrapContentHeight
 import app.project.expenseapp.ui.theme.BadgeRed
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -231,7 +232,9 @@ fun ScopeToggle(scope: Scope, onChange: (Scope) -> Unit, modifier: Modifier = Mo
                     .clip(CircleShape)
                     .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
                     .clickable { onChange(value) }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .heightIn(min = 46.dp)
+                    .padding(horizontal = 18.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     label,
@@ -257,7 +260,12 @@ fun SectionHeader(title: String, action: String? = null, onAction: (() -> Unit)?
                 action,
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.clip(CircleShape).clickable(onClick = onAction).padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onAction)
+                    .heightIn(min = 52.dp)
+                    .wrapContentHeight()
+                    .padding(horizontal = 14.dp),
             )
         }
     }
