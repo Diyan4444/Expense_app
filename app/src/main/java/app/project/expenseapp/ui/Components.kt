@@ -16,6 +16,7 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
@@ -385,7 +386,7 @@ fun AppBottomBar(current: String?, pendingCount: Int, onTab: (BottomTab) -> Unit
                 BarItem(BottomTab.HOME, Icons.Rounded.Home, current, 0, onTab)
                 BarItem(BottomTab.INSIGHTS, InsightsIcon, current, 0, onTab)
                 Spacer(Modifier.width(64.dp))
-                BarItem(BottomTab.PENDING, Icons.Rounded.Notifications, current, pendingCount, onTab)
+                BarItem(BottomTab.PENDING, Icons.Rounded.PendingActions, current, pendingCount, onTab)
                 BarItem(BottomTab.SETTINGS, Icons.Rounded.Settings, current, 0, onTab)
             }
         }
