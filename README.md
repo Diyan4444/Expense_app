@@ -61,7 +61,7 @@ Tick these off in order. Each one links to its detailed step.
 - [ ] Android Studio installed ([Step 1](#step-1-install-the-tools))
 - [ ] Code cloned and opened in Android Studio ([Step 2](#step-2-get-the-code))
 - [ ] Firebase project created and `google-services.json` placed in `app/` ([Step 3](#step-3-create-your-firebase-project))
-- [ ] Email/Password sign-in turned on ([Step 4](#step-4-turn-on-sign-in))
+- [ ] Google sign-in turned on and your SHA-1 added ([Step 4](#step-4-turn-on-sign-in))
 - [ ] Firestore database created and `firestore.rules` published ([Step 5](#step-5-create-the-database-and-publish-the-security-rules))
 - [ ] App runs from Android Studio ([Step 6](#step-6-run-it-from-android-studio))
 - [ ] APK built ([Step 7](#step-7-build-the-apk)) and installed on each phone ([Step 8](#step-8-install-the-apk-on-a-phone))
@@ -78,11 +78,11 @@ release APK.
 | What | Needed? | Where you get it | Where it goes | Upload to GitHub? |
 |---|---|---|---|---|
 | **`google-services.json`** | **Yes** | Firebase console, [Step 3](#step-3-create-your-firebase-project) | `app/google-services.json` | **Never** (already in `.gitignore`) |
-| **Firebase Authentication** (Email/Password) | **Yes** | Firebase console, [Step 4](#step-4-turn-on-sign-in) | Turned on in Firebase, nothing to copy | Nothing to upload |
+| **Firebase Authentication** (Google) | **Yes** | Firebase console, [Step 4](#step-4-turn-on-sign-in) | Turned on in Firebase, nothing to copy | Nothing to upload |
 | **Firestore security rules** | **Yes** | The `firestore.rules` file in this repo | Pasted into Firebase › Firestore › Rules | The file is public; that's fine |
-| **Debug SHA-1 fingerprint** | Only for "Continue with Google" | `gradlew signingReport`, [Step 3](#step-3-create-your-firebase-project) | Firebase › Project settings › Your apps › Add fingerprint | Not secret, not in the repo |
+| **Debug SHA-1 fingerprint** | **Yes** (Google sign-in won't work without it) | `gradlew signingReport`, [Step 3](#step-3-create-your-firebase-project) | Firebase › Project settings › Your apps › Add fingerprint | Not secret, not in the repo |
 | **Release keystore (`.jks`) and its passwords** | Only for a signed release APK | You create it, [Step 7](#step-7-build-the-apk) | Anywhere **outside** the project folder | **Never** (`*.jks` is in `.gitignore`) |
-| **Release SHA-1 / SHA-256** | Only for Google sign-in or direct-opening invite links on release builds | `keytool -list -v -keystore your-key.jks` | Firebase fingerprints; `hosting/public/.well-known/assetlinks.json` | Not secret |
+| **Release SHA-1 / SHA-256** | **Yes** for release APKs (SHA-1 for sign-in); SHA-256 only for direct-opening invite links | `keytool -list -v -keystore your-key.jks` | Firebase fingerprints; `hosting/public/.well-known/assetlinks.json` | Not secret |
 | **Firebase CLI login** | Only for invite links | `firebase login` on your computer, [Step 10](#step-10-invite-links-optional) | Stays on your computer | Nothing to upload |
 | **GitHub personal access token** | Only to **push** your own changes to GitHub over HTTPS | GitHub › Settings › Developer settings › Personal access tokens | Typed when `git push` asks for a password (or use GitHub Desktop) | **Never** put it in any file |
 
@@ -125,7 +125,7 @@ kept out of GitHub.
    works. Google Analytics isn't needed.
 2. Click the **Android** icon to add an app:
    - **Package name:** `app.project.expenseapp` (or your own, see [Changing the package name](#changing-the-package-name)).
-   - **Debug signing certificate SHA-1** (only needed for "Continue with Google"): in Android Studio
+   - **Debug signing certificate SHA-1** (required: the app signs in with Google only): in Android Studio
      open the **Terminal** tab at the bottom and run
      ```bash
      ./gradlew signingReport        # Mac / Linux
@@ -144,11 +144,14 @@ kept out of GitHub.
 5. Back in Android Studio, click **File › Sync Project with Gradle Files**.
 
 ### Step 4: Turn on sign-in
+The app signs in with **Google only** (no email and password).
 1. Firebase console › **Build › Authentication › Get started**.
-2. **Sign-in method** › **Email/Password** › Enable › Save.
-3. Optional, for "Continue with Google": **Google** › Enable › pick a support email › Save. Then
-   download `google-services.json` again (**Project settings › Your apps**) and replace the one in
-   `app/`. Without this, the app simply hides the Google button.
+2. **Sign-in method** › **Google** › Enable › pick a support email › Save.
+3. Leave **Email/Password** switched **off**.
+4. Make sure your SHA-1 is added (**Project settings › Your apps › Add fingerprint**): the debug one
+   from Step 3, and later the release one from [Step 7](#step-7-build-the-apk).
+5. Download `google-services.json` again (**Project settings › Your apps**) and replace the one in
+   `app/`. The new file contains the Google sign-in client id the app needs.
 
 ### Step 5: Create the database and publish the security rules
 1. Firebase console › **Build › Firestore Database › Create database**.
@@ -188,7 +191,7 @@ download a system image, then press **Run ▶**. Emulators can't receive real ba
    write down both passwords. Every future update must be signed with the same key, or phones will
    refuse to install it over the old version.
 3. Choose **release** › Create. The file is `app/release/app-release.apk`.
-4. For Google sign-in on release builds, add the release SHA-1 in Firebase
+4. **Required for sign-in on release builds:** add the release SHA-1 in Firebase
    (**Project settings › Your apps › Add fingerprint**). Get it with:
    ```bash
    keytool -list -v -keystore path/to/your-key.jks
@@ -203,8 +206,7 @@ download a system image, then press **Run ▶**. Emulators can't receive real ba
    apps installed outside the Play Store.
 
 ### Step 9: First use on the phone
-1. Open **Family Expenses** and **create an account** (email and password), then verify your email
-   from the link Firebase sends.
+1. Open **Family Expenses** and tap **Continue with Google**, then pick your Google account.
 2. Allow **notifications** when asked.
 3. **Allow SMS (Android 13 and newer).** Android blocks SMS access for apps installed outside the Play
    Store until you allow it:
@@ -319,8 +321,8 @@ Also change `package_name` in `hosting/public/.well-known/assetlinks.json` and `
 |---|---|
 | `File google-services.json is missing` | Put the file from [Step 3](#step-3-create-your-firebase-project) in `app/`, then **File › Sync Project with Gradle Files**. |
 | `jlink ... does not exist` | **File › Settings › Build Tools › Gradle › Gradle JDK › jbr-21**. |
-| Sign-up fails or "operation not allowed" | Email/Password isn't turned on: [Step 4](#step-4-turn-on-sign-in). |
-| "Continue with Google" doesn't appear or fails | Turn on Google in Firebase, add your SHA-1, download `google-services.json` again. |
+| "Continue with Google" fails or does nothing | Turn on Google in Firebase, add the SHA-1 of the key the APK was built with (debug or release), then download `google-services.json` again and rebuild: [Step 4](#step-4-turn-on-sign-in). |
+| Google sign-in says no account | Add a Google account to the phone (**Settings › Accounts**). On an emulator, use a system image with Google Play. |
 | Family code says "Making your code…" or "permission" errors | Publish the latest `firestore.rules`: [Step 5](#step-5-create-the-database-and-publish-the-security-rules). |
 | Home shows "entries didn't reach the family" | Same cause: publish the rules, then tap **Retry**. |
 | SMS payments don't appear | Allow restricted settings and **Read bank SMS** ([Step 9](#step-9-first-use-on-the-phone)); set battery to unrestricted. |
