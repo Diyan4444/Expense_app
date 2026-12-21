@@ -16,6 +16,7 @@
 
 package app.project.expenseapp.ui
 
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.contentDescription
@@ -784,7 +785,8 @@ internal fun SpendCalendar(monthStart: Long, txns: List<TransactionEntity>, modi
     var picked by remember(monthStart) { mutableStateOf<Int?>(null) }
     val haptics = LocalHapticFeedback.current
     val weekdayNames = remember(firstDow) {
-        val fmt = SimpleDateFormat("EEEEE", Locale.getDefault())
+        // Short names ("Mon"), one line, so they never wrap however narrow the phone.
+        val fmt = SimpleDateFormat("EEE", Locale.getDefault())
         val c = Calendar.getInstance()
         (0 until 7).map { i ->
             c.set(Calendar.DAY_OF_WEEK, ((firstDow - 1 + i) % 7) + 1)
@@ -814,8 +816,9 @@ internal fun SpendCalendar(monthStart: Long, txns: List<TransactionEntity>, modi
             Row(Modifier.fillMaxWidth()) {
                 weekdayNames.forEach {
                     Text(
-                        it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+                        it.take(3), style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f),
                     )
                 }
             }
