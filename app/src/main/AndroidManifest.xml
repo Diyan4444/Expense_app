@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Auto-log bank / UPI / card SMS. Not allowed on Google Play for this kind of app: release as an APK. -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <!-- SMS doesn't make a SIM required: tablets and Chromebooks can still install the app and add entries by hand. -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 3 pm and 9 pm reminders. The user grants this in system settings. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
