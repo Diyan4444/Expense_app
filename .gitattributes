@@ -1,0 +1,16 @@
+# Keep line endings the same on Windows, macOS, Linux and CI, so files don't show as
+# "modified" just because an editor rewrote their line breaks.
+* text=auto eol=lf
+
+# Windows scripts need CRLF; the Unix wrapper script must stay LF or it won't run on Linux/CI.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+gradlew text eol=lf
+
+# Binaries
+*.jar binary
+*.png binary
+*.jpg binary
+*.webp binary
+*.apk binary
+*.jks binary
