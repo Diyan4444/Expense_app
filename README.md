@@ -9,11 +9,29 @@
   UPI, card and bank payments log themselves from bank SMS, and cash takes a few seconds to add.
 </p>
 
+<p align="center">
+  <a href="https://github.com/Diyan4444/Expense_app/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Diyan4444/Expense_app?label=download&color=ff8a3d"></a>
+  <a href="https://github.com/Diyan4444/Expense_app/actions/workflows/android.yml"><img alt="Build and tests" src="https://github.com/Diyan4444/Expense_app/actions/workflows/android.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-3dd6a3"></a>
+  <img alt="Android 8.1+" src="https://img.shields.io/badge/Android-8.1%2B-3dd6a3">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/01-home.jpg" width="23%" alt="Home: this month's spending, notices and shortcuts">
+  <img src="docs/screenshots/03-insights.jpg" width="23%" alt="Insights: spending by category">
+  <img src="docs/screenshots/05-pending.jpg" width="23%" alt="Pending: payments logged from SMS waiting for a category">
+  <img src="docs/screenshots/06-new-entry.jpg" width="23%" alt="Adding an entry">
+</p>
+
+**[Download the latest APK](https://github.com/Diyan4444/Expense_app/releases/latest)** · [More screenshots](#screenshots) · [Set it up](#step-by-step-setup) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+
 ---
 
 ## Contents
 
 1. [What it is](#what-it-is)
+   - [Screenshots](#screenshots)
+   - [Tech stack](#tech-stack)
 2. [Quick start checklist](#quick-start-checklist)
 3. [Credentials and keys you need](#credentials-and-keys-you-need)
 4. [Step-by-step setup](#step-by-step-setup)
@@ -31,8 +49,9 @@
 6. [Updating the app](#updating-the-app)
 7. [Troubleshooting](#troubleshooting)
 8. [Project layout](#project-layout)
-9. [Why it isn't on the Play Store](#why-it-isnt-on-the-play-store)
-10. [License](#license)
+9. [Roadmap and known issues](#roadmap-and-known-issues)
+10. [Why it isn't on the Play Store](#why-it-isnt-on-the-play-store)
+11. [License](#license)
 
 ---
 
@@ -51,6 +70,31 @@ shared spending, budgets, bills and a monthly report.
   only in your project.
 
 Requires Android 8.1 or newer.
+
+### Screenshots
+
+| Home | Recent entries | Insights |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/01-home.jpg" width="240" alt="Home"> | <img src="docs/screenshots/02-home-recent.jpg" width="240" alt="Recent entries on Home"> | <img src="docs/screenshots/03-insights.jpg" width="240" alt="Insights donut chart"> |
+| **Day by day and 6-month trend** | **Pending payments** | **New entry** |
+| <img src="docs/screenshots/04-calendar-trend.jpg" width="240" alt="Spending calendar and trend"> | <img src="docs/screenshots/05-pending.jpg" width="240" alt="Pending payments from SMS"> | <img src="docs/screenshots/06-new-entry.jpg" width="240" alt="New entry with categories"> |
+| **Entry options** | **Settings** | **Reminders and theme** |
+| <img src="docs/screenshots/07-entry-options.jpg" width="240" alt="Paid by, method, visibility, repeat"> | <img src="docs/screenshots/08-settings.jpg" width="240" alt="Settings"> | <img src="docs/screenshots/09-settings-reminders.jpg" width="240" alt="Reminders, budgets and theme"> |
+
+### Tech stack
+
+| Part | What it uses |
+|---|---|
+| Language and UI | Kotlin 2.4, Jetpack Compose (BOM 2026.12) with Material 3, Navigation Compose, shared-element transitions |
+| On-phone database | Room 2.8 (SQLite), schema version 6 with tested migrations |
+| Sign-in and sync | Firebase Authentication (Google sign-in through Credential Manager), Cloud Firestore for family sharing |
+| Background work | AlarmManager reminders, an SMS broadcast receiver, a home-screen widget and a quick-settings tile |
+| Security | Biometric app lock, Firestore security rules, nothing sensitive in backups |
+| Build | Android Gradle Plugin 9.5, Gradle 9.6, Java 17, minSdk 27 (Android 8.1), targetSdk 37 |
+| Tests and CI | JUnit unit tests, a Room migration test, GitHub Actions on every push and pull request |
+
+How the parts fit together, the database tables and the Firestore layout are in
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ---
 
@@ -356,14 +400,33 @@ Expense_app/
 │       └── androidTest/          on-device tests
 ├── firestore.rules               security rules to paste into Firebase
 ├── firebase.json, hosting/       optional invite-link web page
-├── docs/                         images for this README
+├── docs/                         architecture notes, screenshots, icon source
+├── tools/make_icons.py           rebuilds every app icon from docs/icon-source.png
+├── .github/                      CI workflow, Dependabot, issue and pull request templates
 ├── LICENSE, NOTICE               Apache 2.0 licence and credits
+├── CHANGELOG.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md, SECURITY.md
 └── README.md
 ```
 
 To run the unit tests: right-click `app/src/test` › **Run Tests**, or run `gradlew testDebugUnitTest`.
 
 ---
+
+## Roadmap and known issues
+
+**Planned**
+- Split the large entry screen into smaller pieces (faster to compile and easier to change).
+- One shared toggle component instead of three similar ones.
+- Layouts checked on more screen sizes, including foldables and 2x font size.
+- Receipt photos in backup files (they stay on the phone for now).
+- More banks' SMS formats (send examples with the personal details removed).
+
+**Known issues**
+- Not on the Play Store (see below), so updates are installed by hand from GitHub Releases.
+- Receipt photos aren't shared with the family or included in backups.
+- Very large font sizes can cut off some one-line labels with "…".
+
+Ideas and bug reports are welcome in [Issues](https://github.com/Diyan4444/Expense_app/issues).
 
 ## Why it isn't on the Play Store
 Google Play only lets an app read SMS if it is the phone's default SMS app, so this app is shared as an
@@ -403,9 +466,11 @@ data or any other damage from using it. Always keep your own backups (**Settings
 This summary is for convenience only; the [`LICENSE`](LICENSE) text is what applies.
 
 ### Contributing
-Pull requests are welcome. Under section 5 of the licence, anything you submit to this project is
-licensed under the Apache License 2.0 as well, unless you clearly say otherwise. Please add the same
-licence header to any new source file.
+Pull requests are welcome; see [`CONTRIBUTING.md`](CONTRIBUTING.md) for setup, style and the review
+process, and [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md). Under section 5 of the licence, anything you
+submit to this project is licensed under the Apache License 2.0 as well, unless you clearly say
+otherwise. Please add the same licence header to any new source file. To report a security problem,
+follow [`SECURITY.md`](SECURITY.md) instead of opening a public issue.
 
 ### Privacy note for people who build and share their own copy
 Whoever creates the Firebase project controls the database and accounts for everyone using that copy.
