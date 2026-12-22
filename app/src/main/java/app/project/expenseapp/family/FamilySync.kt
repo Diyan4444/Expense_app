@@ -160,6 +160,8 @@ object FamilySync {
     fun pushTransaction(context: Context, txn: TransactionEntity) {
         val cur = FamilyPrefs.current(context) ?: return
         if (txn.familyId != cur.familyId || !FamilyPermissions.canShareEntries(cur.role)) return
+        // The security rules only let the person who added an entry change it; don't send writes they'd refuse.
+        if ((txn.createdBy ?: txn.userId) != cur.myUid) return
         family(cur.familyId).collection("transactions").document(txn.uuid).set(txn.toRemote(cur.myUid))
             .let { track(listOf(txn.uuid), it, "Upload failed for ${txn.uuid}") }
     }
