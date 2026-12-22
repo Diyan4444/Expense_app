@@ -90,6 +90,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.project.expenseapp.ui.theme.LocalIsDark
@@ -417,7 +418,7 @@ private fun BarItem(tab: BottomTab, icon: ImageVector, current: String?, badge: 
         Modifier
             .clip(MaterialTheme.shapes.medium)
             .selectable(selected = selected, role = Role.Tab) { onTab(tab) }
-            .offset(y = lift)
+            .offset { IntOffset(0, lift.roundToPx()) }
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
