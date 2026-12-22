@@ -1,0 +1,19 @@
+version: 2
+updates:
+  # Libraries in gradle/libs.versions.toml and the Gradle plugins.
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      androidx-and-compose:
+        patterns: ["androidx.*", "org.jetbrains.kotlin*", "com.google.devtools.ksp*"]
+      firebase-and-google:
+        patterns: ["com.google.firebase*", "com.google.android.*", "com.google.gms*"]
+
+  # Actions used by .github/workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
