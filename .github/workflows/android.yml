@@ -40,9 +40,9 @@ jobs:
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug
 
-      - name: Lint (report only)
+      # Errors fail the build; warnings are only reported.
+      - name: Lint
         run: ./gradlew --no-daemon lintDebug
-        continue-on-error: true
 
       - name: Upload test and lint reports
         if: always()
