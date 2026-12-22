@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Family wallet icon (three people in a wallet). The artwork sits in the middle so circle, squircle and square masks all show it whole. -->
+<!-- Leather wallet with three people, on a warm dark glow. The artwork sits in the middle so circle, squircle and square masks all show it whole. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/launcher_background" />
+    <background android:drawable="@mipmap/ic_launcher_background" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />
     <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
 </adaptive-icon>
