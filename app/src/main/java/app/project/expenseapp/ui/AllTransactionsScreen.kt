@@ -76,6 +76,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalLocale
 
 /** Entries per page on the All transactions screen. */
 const val PAGE_SIZE = 20
@@ -199,7 +200,7 @@ fun AllTransactionsScreen(vm: MainViewModel, onOpen: (Long) -> Unit, onBack: () 
                 if (day == 0L) {
                     IconPill(Icons.Rounded.CalendarMonth, "Pick a day", false, Palette.Tangerine) { showCalendar = true }
                 } else {
-                    IconPill(Icons.Rounded.CalendarMonth, SimpleDateFormat("EEE, d MMM yyyy", Locale.getDefault()).format(Date(day)), true, Palette.Tangerine) {
+                    IconPill(Icons.Rounded.CalendarMonth, SimpleDateFormat("EEE, d MMM yyyy", LocalLocale.current.platformLocale).format(Date(day)), true, Palette.Tangerine) {
                         showCalendar = true
                     }
                     IconPill(Icons.Rounded.Close, "Any day", false, Palette.Tangerine) { day = 0L; page = 1 }

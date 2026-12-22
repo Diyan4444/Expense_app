@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import androidx.core.content.edit
 
 // ---------- Palette: warm orange on charcoal, mint for money in, coral for money out ----------
 
@@ -200,7 +201,7 @@ object ThemeSettings {
     }
 
     fun set(context: Context, mode: ThemeMode) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, mode.name).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString(KEY, mode.name) }
         state.value = mode
     }
 }

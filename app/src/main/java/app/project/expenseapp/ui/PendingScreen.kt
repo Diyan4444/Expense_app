@@ -84,6 +84,7 @@ import app.project.expenseapp.util.Money
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.platform.LocalLocale
 
 /**
  * Two kinds of "pending":
@@ -215,7 +216,7 @@ fun PendingScreen(vm: MainViewModel, onOpen: (Long) -> Unit) {
                 Text(
                     "Logs ${Money.format(bill.amountPaise)} " + (if (bill.type == TxnType.DEBIT) "as an expense" else "as income") +
                         " today and moves the next date to " +
-                        SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(Frequency.next(bill.nextDue, bill.frequency))) +
+                        SimpleDateFormat("d MMM", LocalLocale.current.platformLocale).format(Date(Frequency.next(bill.nextDue, bill.frequency))) +
                         ". If the bank SMS for it already arrived, that entry is used instead, so nothing is counted twice.",
                 )
             },
@@ -356,7 +357,7 @@ private fun BillSheet(
             }
 
             Text("Next due", style = MaterialTheme.typography.titleSmall)
-            IconPill(Icons.Rounded.Event, SimpleDateFormat("EEE, d MMM yyyy", Locale.getDefault()).format(Date(nextDue)), false, Palette.Tangerine) {
+            IconPill(Icons.Rounded.Event, SimpleDateFormat("EEE, d MMM yyyy", LocalLocale.current.platformLocale).format(Date(nextDue)), false, Palette.Tangerine) {
                 showDate = true
             }
 

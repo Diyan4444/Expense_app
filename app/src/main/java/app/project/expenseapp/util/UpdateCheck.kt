@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import androidx.core.content.edit
 
 /**
  * Checks GitHub Releases for a newer version, at most once a day. Uses the public GitHub API, no
@@ -42,7 +43,7 @@ object UpdateCheck {
         val latest = if (!force && cached != null && now - prefs.getLong("checked_at", 0L) < DAY_MS) {
             cached
         } else {
-            fetchLatestTag()?.also { prefs.edit().putString("latest", it).putLong("checked_at", now).apply() } ?: cached
+            fetchLatestTag()?.also { prefs.edit {putString("latest", it).putLong("checked_at", now)} } ?: cached
         }
         latest?.takeIf { isNewer(it, current) }?.let { Update(it.trimStart('v', 'V'), RELEASES_URL) }
     }

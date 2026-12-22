@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.core.content.edit
 
 data class AuthUiState(val busy: Boolean = false, val error: String? = null, val info: String? = null)
 
@@ -179,12 +180,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (q.length < 2) return
         val updated = (listOf(q) + _recentSearches.value.filterNot { it.equals(q, ignoreCase = true) }).take(6)
         _recentSearches.value = updated
-        searchPrefs.edit().putString("recent", updated.joinToString("\n")).apply()
+        searchPrefs.edit { putString("recent", updated.joinToString("\n")) }
     }
 
     fun clearSearches() {
         _recentSearches.value = emptyList()
-        searchPrefs.edit().remove("recent").apply()
+        searchPrefs.edit { remove("recent") }
     }
 
     /** Entries the family server refused; shown on Home with a Retry button. */
@@ -226,7 +227,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleHideAmounts() {
         val on = !_hideAmounts.value
         _hideAmounts.value = on
-        searchPrefs.edit().putBoolean("hide_amounts", on).apply()
+        searchPrefs.edit { putBoolean("hide_amounts", on) }
     }
 
     // ---------- First-run tour ----------
@@ -237,7 +238,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun finishTour() {
         _showTour.value = false
-        searchPrefs.edit().putBoolean("tour_done", true).apply()
+        searchPrefs.edit { putBoolean("tour_done", true) }
     }
 
     fun replayTour() { _showTour.value = true }
@@ -250,7 +251,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun dismissBanner(key: String) {
         val next = _dismissedBanners.value + key
         _dismissedBanners.value = next
-        searchPrefs.edit().putStringSet("dismissed_banners", next).apply()
+        searchPrefs.edit { putStringSet("dismissed_banners", next) }
     }
 
     /** Entries I paid for someone, with how much is still owed (oldest first). */

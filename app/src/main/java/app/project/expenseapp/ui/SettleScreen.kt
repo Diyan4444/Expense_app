@@ -62,6 +62,7 @@ import app.project.expenseapp.util.Money
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.platform.LocalLocale
 
 /**
  * "Settle up": this month's shared family spending split equally, and the fewest payments that
@@ -84,7 +85,7 @@ fun SettleScreen(vm: MainViewModel, onBack: () -> Unit) {
         Settle.equalSplit(Totals.byPayer(shared).filterKeys { it in members }, members)
     }
     fun nameOf(uid: String) = names[uid]?.takeIf { it.isNotBlank() } ?: "Member"
-    val monthName = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(start))
+    val monthName = SimpleDateFormat("MMMM yyyy", LocalLocale.current.platformLocale).format(Date(start))
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
         item { ScreenTitle("Settle up", subtitle = "If shared spending is split equally", onBack = onBack) }

@@ -22,6 +22,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import java.util.Calendar
+import androidx.core.content.edit
 
 /**
  * Alarms at 3 pm and 9 pm (phone's local time). They always run: the daily "log your spends"
@@ -41,7 +42,7 @@ object ReminderScheduler {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_WEEKLY, true)
 
     fun setWeeklyEnabled(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_WEEKLY, enabled).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(KEY_WEEKLY, enabled) }
         scheduleAll(context)
     }
 
@@ -49,7 +50,7 @@ object ReminderScheduler {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, true)
 
     fun setEnabled(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, enabled).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(KEY_ENABLED, enabled) }
         scheduleAll(context)
     }
 

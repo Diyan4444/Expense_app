@@ -81,6 +81,7 @@ import app.project.expenseapp.util.Money
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.platform.LocalLocale
 
 private val Ink = Color(0xFF1E0E02)
 
@@ -102,7 +103,7 @@ fun MonthlyReportScreen(vm: MainViewModel, onBack: () -> Unit) {
     val currentMonth = remember { startOfMonth(System.currentTimeMillis()) }
     var monthStart by rememberSaveable { mutableLongStateOf(MonthlyReport.lastFinishedMonthStart(System.currentTimeMillis())) }
     val report = remember(list, budgets, bills, monthStart) { MonthlyReport.build(list, monthStart, budgets, bills) }
-    val monthName = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(monthStart))
+    val monthName = SimpleDateFormat("MMMM yyyy", LocalLocale.current.platformLocale).format(Date(monthStart))
     val context = LocalContext.current
     val coroutines = rememberCoroutineScope()
     val savePdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
@@ -345,14 +346,14 @@ private fun BiggestPage(r: ReportData) {
     StoryCard(Palette.Pink, "Biggest single spend", Money.format(big.amountPaise)) {
         Text(
             CategoryStyle.categoryOf(big) + (big.counterparty?.let { " · $it" } ?: "") +
-                " on " + SimpleDateFormat("d MMMM", Locale.getDefault()).format(Date(big.timestamp)),
+                " on " + SimpleDateFormat("d MMMM", LocalLocale.current.platformLocale).format(Date(big.timestamp)),
             color = Ink, style = MaterialTheme.typography.titleMedium,
         )
         r.busiestDay?.let { (day, paise) ->
             Spacer(Modifier.height(28.dp))
             Text("Busiest day", color = Ink.copy(alpha = 0.7f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             Text(
-                SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date(day)),
+                SimpleDateFormat("EEEE, d MMMM", LocalLocale.current.platformLocale).format(Date(day)),
                 color = Ink, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
             )
             Text("${Money.format(paise)} spent that day", color = Ink, style = MaterialTheme.typography.titleMedium)

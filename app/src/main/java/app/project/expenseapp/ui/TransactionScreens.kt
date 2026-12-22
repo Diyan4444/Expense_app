@@ -175,6 +175,8 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import androidx.compose.ui.platform.LocalLocale
+import androidx.core.net.toUri
 
 // ---------- Date helpers ----------
 
@@ -245,7 +247,7 @@ fun TransactionCard(txn: TransactionEntity, payerName: String? = null, onClick: 
         append(CategoryStyle.methodLabel(txn.method))
         if (Spread.isYearly(txn)) {
             append(" · Yearly, ").append(Money.format(Spread.monthly(txn.amountPaise))).append("/month · paid ")
-            append(SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(txn.timestamp)))
+            append(SimpleDateFormat("d MMM", LocalLocale.current.platformLocale).format(Date(txn.timestamp)))
             return@buildString
         }
         if (txn.owedPaise > 0 && txn.owedBy != null) append(" · Owed by ").append(txn.owedBy)
@@ -398,7 +400,7 @@ fun HomeScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Hi, $firstName", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        (family as? FamilyState.Active)?.name ?: SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date()),
+                        (family as? FamilyState.Active)?.name ?: SimpleDateFormat("EEEE, d MMMM", LocalLocale.current.platformLocale).format(Date()),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -439,7 +441,7 @@ fun HomeScreen(
                     .padding(20.dp),
             ) {
                 Text(
-                    (if (showPayer) "Family spent in " else "Spent in ") + SimpleDateFormat("MMMM", Locale.getDefault()).format(Date()),
+                    (if (showPayer) "Family spent in " else "Spent in ") + SimpleDateFormat("MMMM", LocalLocale.current.platformLocale).format(Date()),
                     color = ink.copy(alpha = 0.75f),
                     style = MaterialTheme.typography.labelLarge,
                 )
@@ -524,7 +526,7 @@ fun HomeScreen(
                         "update-${u.version}", Icons.Rounded.SystemUpdate, Palette.Mint, "Version ${u.version} is available",
                         "Download the new APK from GitHub and install it over this one. Your data stays.", "Get it",
                     ) {
-                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u.url)))
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, u.url.toUri()))
                         vm.dismissUpdate()
                     },
                 )
@@ -557,7 +559,7 @@ fun HomeScreen(
                 }
                 ShortcutChip(
                     Icons.Rounded.AutoGraph, Palette.Pink,
-                    SimpleDateFormat("MMMM", Locale.getDefault()).format(Date(lastReport)) + " report", onReport,
+                    SimpleDateFormat("MMMM", LocalLocale.current.platformLocale).format(Date(lastReport)) + " report", onReport,
                 )
                 if (inFamily) ShortcutChip(Icons.Rounded.Balance, Palette.Sky, "Settle up", onSettle)
                 ShortcutChip(Icons.Rounded.Tune, Palette.Amber, "Budgets", onBudgets)
@@ -1050,7 +1052,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                 Banner(
                     Icons.Rounded.ContentCopy, Palette.Amber, "Possible duplicate",
                     "You already have ${Money.format(d.amountPaise)} on " +
-                        SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(d.timestamp)) +
+                        SimpleDateFormat("d MMM", LocalLocale.current.platformLocale).format(Date(d.timestamp)) +
                         " (${CategoryStyle.methodLabel(d.method)}). If it's the same payment, mark this one \"Not an expense\".",
                     "", {},
                 )
@@ -1189,7 +1191,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                                 CategoryStyle.lookFor(e).icon,
                                 (e.owedBy?.let { "$it · " } ?: "") +
                                     "${e.note.ifBlank { CategoryStyle.categoryOf(e) }} · ${Money.format(e.amountPaise)} · " +
-                                    SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(e.timestamp)),
+                                    SimpleDateFormat("d MMM", LocalLocale.current.platformLocale).format(Date(e.timestamp)),
                                 refundOf == e.uuid,
                                 Palette.Tangerine,
                             ) { if (editable) refundOf = e.uuid }
@@ -1201,7 +1203,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
             // Date (the time is taken automatically: now, or when the bank SMS arrived)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Date", style = MaterialTheme.typography.titleSmall)
-                IconPill(Icons.Rounded.Event, SimpleDateFormat("EEE, d MMM yyyy", Locale.getDefault()).format(Date(timestamp)), false, Palette.Tangerine) {
+                IconPill(Icons.Rounded.Event, SimpleDateFormat("EEE, d MMM yyyy", LocalLocale.current.platformLocale).format(Date(timestamp)), false, Palette.Tangerine) {
                     if (editable) showDate = true
                 }
             }
@@ -1211,7 +1213,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Yearly payment", style = MaterialTheme.typography.titleSmall)
-                        val year = SimpleDateFormat("yyyy", Locale.getDefault()).format(Date(timestamp))
+                        val year = SimpleDateFormat("yyyy", LocalLocale.current.platformLocale).format(Date(timestamp))
                         val perMonth = Money.parseToPaise(amount)?.let { Spread.monthly(it) }
                         Text(
                             if (yearly && perMonth != null) {
@@ -1380,7 +1382,7 @@ fun EditTransactionScreen(vm: MainViewModel, id: Long, onClose: () -> Unit) {
                                         style = MaterialTheme.typography.bodyMedium,
                                     )
                                     Text(
-                                        SimpleDateFormat("d MMM yyyy, h:mm a", Locale.getDefault()).format(Date(h.at)),
+                                        SimpleDateFormat("d MMM yyyy, h:mm a", LocalLocale.current.platformLocale).format(Date(h.at)),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )

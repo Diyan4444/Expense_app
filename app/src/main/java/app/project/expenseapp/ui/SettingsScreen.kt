@@ -107,6 +107,7 @@ import app.project.expenseapp.ui.theme.ThemeSettings
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.core.net.toUri
 
 object Permissions {
     fun hasSms(context: Context) = granted(context, Manifest.permission.RECEIVE_SMS)
@@ -118,7 +119,7 @@ object Permissions {
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
     fun appDetailsIntent(context: Context) =
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
 }
 
 /** Re-reads permission state whenever the user comes back from system settings. */
@@ -294,7 +295,7 @@ fun SettingsScreen(vm: MainViewModel, onBudgets: () -> Unit, onFamily: () -> Uni
                     Icons.Rounded.Timer, Palette.Mint, "Exact timing", "Without this, reminders may be up to 10 minutes late",
                     trailing = { Chevron() },
                     onClick = {
-                        context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")))
+                        context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()))
                     },
                 )
             }
@@ -464,7 +465,7 @@ fun SettingsScreen(vm: MainViewModel, onBudgets: () -> Unit, onFamily: () -> Uni
                         modifier = Modifier.clickable {
                             runCatching {
                                 context.startActivity(
-                                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.apache.org/licenses/LICENSE-2.0")),
+                                    android.content.Intent(android.content.Intent.ACTION_VIEW, "https://www.apache.org/licenses/LICENSE-2.0".toUri()),
                                 )
                             }
                         },

@@ -56,6 +56,7 @@ import app.project.expenseapp.util.Money
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.platform.LocalLocale
 
 /** "Owed to you": expenses paid for someone, until they pay back. */
 @Composable
@@ -112,7 +113,7 @@ fun OwedScreen(vm: MainViewModel, onOpen: (Long) -> Unit, onBack: () -> Unit) {
                                 Text(t.owedBy ?: "", style = MaterialTheme.typography.titleSmall)
                                 Text(
                                     t.note.ifBlank { CategoryStyle.categoryOf(t) } + " · " +
-                                        SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(t.timestamp)),
+                                        SimpleDateFormat("d MMM", LocalLocale.current.platformLocale).format(Date(t.timestamp)),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

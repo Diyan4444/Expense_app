@@ -27,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import androidx.core.content.edit
 
 /**
  * Runs at 3 pm and 9 pm. Shows the daily reminder (if switched on), and when due:
@@ -56,13 +57,13 @@ class ReminderReceiver : BroadcastReceiver() {
                 val reportMonth = MonthlyReport.lastFinishedMonthStart(now)
                 if (prefs.getLong(KEY_REPORT_MONTH, 0L) < reportMonth) {
                     Notifications.showReport(appContext, reportMonth)
-                    prefs.edit().putLong(KEY_REPORT_MONTH, reportMonth).apply()
+                    prefs.edit { putLong(KEY_REPORT_MONTH, reportMonth) }
                 }
 
                 val subscriptions = repo.listCommitments(owner).filter { it.active && it.subscription }
                 if (subscriptions.isNotEmpty() && now - prefs.getLong(KEY_SUBS_AT, 0L) >= SUBSCRIPTION_EVERY_MS) {
                     Notifications.showSubscriptions(appContext, subscriptions)
-                    prefs.edit().putLong(KEY_SUBS_AT, now).apply()
+                    prefs.edit { putLong(KEY_SUBS_AT, now) }
                 }
 
                 // Sundays at 9 pm: this week's spending, once per week.
@@ -73,7 +74,7 @@ class ReminderReceiver : BroadcastReceiver() {
                         suspend fun mine(from: Long, to: Long) = repo.listForBudgets(me, from, to).filter { it.payer == me }
                         val summary = WeeklySummary.of(mine(now - 7 * day, now), mine(now - 14 * day, now - 7 * day))
                         if (summary.payments > 0) Notifications.showWeekly(appContext, summary)
-                        prefs.edit().putLong(KEY_WEEKLY_AT, week).apply()
+                        prefs.edit { putLong(KEY_WEEKLY_AT, week) }
                     }
                 }
 

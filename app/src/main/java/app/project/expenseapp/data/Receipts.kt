@@ -23,6 +23,7 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import java.io.File
 import java.util.UUID
+import androidx.core.graphics.scale
 
 /**
  * Receipt photos, stored in the app's private folder on this phone (no cloud, no cost).
@@ -62,7 +63,7 @@ object Receipts {
         } ?: return null
         val scale = MAX_SIDE.toFloat() / maxOf(decoded.width, decoded.height)
         val bitmap = if (scale < 1f) {
-            Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt(), (decoded.height * scale).toInt(), true)
+            decoded.scale((decoded.width * scale).toInt(), (decoded.height * scale).toInt())
         } else decoded
         val name = UUID.randomUUID().toString().replace("-", "") + ".jpg"
         File(dir(context), name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }

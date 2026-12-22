@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.platform.LocalLocale
 
 /** Soft-deleted entries, restorable for 30 days. */
 @Composable
@@ -55,7 +56,7 @@ fun RecentlyDeletedScreen(vm: MainViewModel, onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Deleted " + SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(txn.deletedAt ?: 0L)),
+                    "Deleted " + SimpleDateFormat("d MMM, h:mm a", LocalLocale.current.platformLocale).format(Date(txn.deletedAt ?: 0L)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),

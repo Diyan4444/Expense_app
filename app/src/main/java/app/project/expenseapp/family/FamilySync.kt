@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.Date
+import androidx.core.content.edit
 
 /**
  * Two-way sync between this phone's Room database and the family's Firestore data.
@@ -151,7 +152,7 @@ object FamilySync {
             db.withTransaction { bills.forEach { db.commitments().update(it.copy(userId = owner, updatedAt = System.currentTimeMillis())) } }
             bills.forEach { pushCommitment(context, it.copy(userId = owner)) }
         }
-        prefs.edit().putBoolean(flag, true).apply()
+        prefs.edit { putBoolean(flag, true) }
     }
 
     // ---------- Push (local change -> Firestore) ----------

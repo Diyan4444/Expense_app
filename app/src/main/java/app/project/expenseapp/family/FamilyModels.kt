@@ -17,6 +17,7 @@
 package app.project.expenseapp.family
 
 import android.content.Context
+import androidx.core.content.edit
 
 object Role {
     const val OWNER = "OWNER"
@@ -139,9 +140,9 @@ object FamilyPrefs {
     }
 
     fun set(context: Context, value: Current?) {
-        val e = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        if (value == null) e.clear() else e.putString("familyId", value.familyId).putString("role", value.role).putString("uid", value.myUid)
-        e.apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            if (value == null) clear() else putString("familyId", value.familyId).putString("role", value.role).putString("uid", value.myUid)
+        }
     }
 
     fun ownerKey(familyId: String) = "fam:$familyId"
@@ -153,7 +154,7 @@ object FamilyPrefs {
     /** What to share when this account joins a family: "ALL", "MONTH" (this month only) or "NONE". */
     // Kept in its own file: set() clears the "family" file when leaving a family.
     fun setSharePast(context: Context, choice: String) {
-        context.getSharedPreferences("invite", Context.MODE_PRIVATE).edit().putString("share_past", choice).apply()
+        context.getSharedPreferences("invite", Context.MODE_PRIVATE).edit { putString("share_past", choice) }
     }
 
     fun sharePast(context: Context): String =
@@ -163,7 +164,7 @@ object FamilyPrefs {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("sync_$key", 0L)
 
     fun setLastSync(context: Context, key: String, value: Long) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("sync_$key", value).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putLong("sync_$key", value) }
     }
 }
 

@@ -110,6 +110,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.platform.LocalLocale
 
 private data class CategorySlice(val name: String, val paise: Long, val look: CategoryLook)
 
@@ -182,7 +183,7 @@ fun InsightsScreen(vm: MainViewModel, onReport: () -> Unit) {
         }
     }
 
-    val monthName = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(range.first))
+    val monthName = SimpleDateFormat("MMMM yyyy", LocalLocale.current.platformLocale).format(Date(range.first))
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
         item {
@@ -218,7 +219,7 @@ fun InsightsScreen(vm: MainViewModel, onReport: () -> Unit) {
                     label = "monthName",
                 ) { offset ->
                     Text(
-                        SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(monthRange(offset).first)),
+                        SimpleDateFormat("MMMM yyyy", LocalLocale.current.platformLocale).format(Date(monthRange(offset).first)),
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center,
@@ -804,7 +805,7 @@ internal fun SpendCalendar(monthStart: Long, txns: List<TransactionEntity>, modi
             } else {
                 val (paise, count) = perDay[p] ?: (0L to 0)
                 val date = Calendar.getInstance().apply { timeInMillis = monthStart; set(Calendar.DAY_OF_MONTH, p) }.time
-                SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(date) + ": " +
+                SimpleDateFormat("EEE, d MMM", LocalLocale.current.platformLocale).format(date) + ": " +
                     if (count == 0) "nothing spent" else masked(Money.format(paise)) + " · $count payment" + if (count == 1) "" else "s"
             }
             Text(

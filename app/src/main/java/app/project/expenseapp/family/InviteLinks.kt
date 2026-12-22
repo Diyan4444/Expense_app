@@ -24,6 +24,7 @@ import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import androidx.core.content.edit
 
 /**
  * Invite links: https://<firebase-project>.web.app/join/CODE
@@ -105,8 +106,8 @@ object InviteLinks {
     fun setPending(context: Context, code: String?) {
         loaded = true
         _pending.value = code
-        val e = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        if (code == null) e.remove(KEY_PENDING) else e.putString(KEY_PENDING, code)
-        e.apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            if (code == null) remove(KEY_PENDING) else putString(KEY_PENDING, code)
+        }
     }
 }
