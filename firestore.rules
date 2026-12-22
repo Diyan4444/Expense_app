@@ -8,7 +8,8 @@ rules_version = '2';
 //  - One family per person, at most 15 members per family.
 //  - Joining needs the family's current invite code. Each family has one permanent code that an
 //    owner/admin can reset. Requests wait for approval unless the family turned on "join at once".
-//  - Members edit only their own entries; owners/admins can edit any. Viewers can't write.
+//  - Only the person who added an entry can edit it (whatever their role); viewers can't write.
+//    Only the owner can delete entries for good (when deleting the family).
 //  - Only the owner can transfer ownership or delete the family.
 
 service cloud.firestore {

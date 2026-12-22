@@ -416,7 +416,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Can this account edit [txn]? Its own entries always; others' only as owner/admin. */
+    /** Can this account edit [txn]? Only entries it added itself (and never as a viewer), matching the security rules. */
     fun canEdit(txn: TransactionEntity): Boolean {
         val me = uid() ?: return false
         val fam = activeFamily ?: return txn.userId == me
