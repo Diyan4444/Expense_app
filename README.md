@@ -50,8 +50,9 @@
 7. [Troubleshooting](#troubleshooting)
 8. [Project layout](#project-layout)
 9. [Roadmap and known issues](#roadmap-and-known-issues)
-10. [Why it isn't on the Play Store](#why-it-isnt-on-the-play-store)
-11. [License](#license)
+10. [Privacy](#privacy)
+11. [Why it isn't on the Play Store](#why-it-isnt-on-the-play-store)
+12. [License](#license)
 
 ---
 
@@ -428,6 +429,25 @@ To run the unit tests: right-click `app/src/test` › **Run Tests**, or run `gra
 
 Ideas and bug reports are welcome in [Issues](https://github.com/Diyan4444/Expense_app/issues).
 
+## Privacy
+**Stays on your phone, never uploaded:** your bank SMS and everything read from them (account digits,
+reference numbers), your personal ("Only me") entries, and receipt photos.
+
+**Stored in the app's Firebase project (Google's servers):**
+- Your Google account's email and name, used to sign you in. Only you can read your profile.
+- If you join a family: the entries you share with it, its budgets and bills, and the members list.
+  Only approved members of that family can read them. This is enforced by the database's security
+  rules on Google's servers, not just by the app.
+
+**Who else can see it:** whoever runs the Firebase project. For the APK on the Releases page that is the
+author, who can see sign-in emails and shared family entries in the Firebase console. They're used only
+to run the app, never sold or shared, and there are no ads or tracking.
+
+**Deleting your data:** **Settings › Delete account** removes your sign-in, your profile and everything
+the app keeps on your phone, and takes you out of your family. Entries you already shared stay with that
+family; its owner can delete them. If you own the family and are its only member, the whole family is
+deleted too.
+
 ## Why it isn't on the Play Store
 Google Play only lets an app read SMS if it is the phone's default SMS app, so this app is shared as an
 APK that each family builds for themselves.
@@ -458,8 +478,9 @@ APKs, as long as you:
 2. Keep the copyright and licence notices in the source files, and pass on the [`NOTICE`](NOTICE) file
    (the app shows it under **Settings › About & licences**).
 3. Clearly mark files you changed, if you share a modified version.
-4. Don't use the name "Family Expenses", the author's name or the app icon to suggest your version is
-   the original or endorsed by the author (the licence does not grant trademark rights).
+4. Give your version its own name and icon. The name "Family Expenses" and the app icon identify the
+   original project by Diyan Shah; don't use them, or the author's name, to suggest your version is the
+   original or endorsed by the author (the licence does not grant trademark rights).
 
 The software comes with **no warranty**: the authors are not liable for wrong totals, missed SMS, lost
 data or any other damage from using it. Always keep your own backups (**Settings › Back up to a file**).
