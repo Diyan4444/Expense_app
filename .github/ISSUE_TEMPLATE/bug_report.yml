@@ -1,0 +1,65 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please **leave out personal details**: account digits, balances, names,
+        UPI references and phone numbers. Security problems go to SECURITY.md, not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you see, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Insights
+        2. Tap the November report
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Settings › About & licences
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: "Samsung Galaxy S25, Android 16"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of the app?
+      options:
+        - Auto-logging from SMS
+        - Adding or editing entries
+        - Family, invites or sync
+        - Insights, report or settle up
+        - Budgets, bills or reminders
+        - Backup, restore or export
+        - Sign-in or app lock
+        - Something else
+  - type: textarea
+    id: sms
+    attributes:
+      label: Example SMS (if it's about auto-logging)
+      description: Replace every personal detail with X before pasting.
+      render: text
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Optional. Blur amounts and names you don't want public.
